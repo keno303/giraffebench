@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#e9dfca">
+  <title>Long strides — a giraffe field study</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="experience" aria-label="Interactive three-dimensional walking giraffe">
+    <canvas id="scene" aria-label="A realistically modeled giraffe walking through a sunlit savanna. Drag to orbit; scroll to zoom." tabindex="0"></canvas>
+    <div class="atmosphere" aria-hidden="true"></div>
+    <header class="masthead">
+      <a class="wordmark" href="./index.html" aria-label="Long strides home"><span class="mark">〰</span> LONG STRIDES</a>
+      <div class="edition"><span class="live-dot"></span> A LIVING FIELD STUDY <span class="edition-number">№ 001</span></div>
+    </header>
+    <section class="intro" aria-label="About this animal">
+      <p class="eyebrow">THE AFRICAN SAVANNA · 06:24 AM</p>
+      <h1>Made for<br>the long walk.</h1>
+      <p class="description">An unhurried encounter with<br>nature’s tallest wanderer.</p>
+      <div class="species"><span class="species-line"></span><div><em>Giraffa camelopardalis</em><span>GIRAFFE · FAMILY GIRAFFIDAE</span></div></div>
+    </section>
+    <div class="view-label"><span class="live-dot"></span><span id="view-name">TRACKING VIEW</span></div>
+    <aside class="facts" id="facts" hidden>
+      <button class="close-facts" id="close-facts" aria-label="Close field notes">×</button>
+      <p class="eyebrow">FIELD NOTES / 001</p>
+      <h2>A different perspective.</h2>
+      <p>A giraffe’s long legs and neck are made for browsing high above the savanna. Its patchwork coat is as individual as a fingerprint.</p>
+      <dl><div><dt>Height</dt><dd>4.5–6 m</dd></div><div><dt>Habitat</dt><dd>Woodland & savanna</dd></div><div><dt>Gait</dt><dd>Four-beat lateral walk</dd></div></dl>
+      <p class="note-small">This procedural study combines articulated legs, planted-foot inverse kinematics, a unique polygonal coat, and subtle secondary movement. No model or image assets are used.</p>
+    </aside>
+    <footer class="footer">
+      <div class="location"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-7.1 7-12a7 7 0 1 0-14 0c0 4.9 7 12 7 12Z"/><circle cx="12" cy="9" r="2.5"/></svg><div>SERENGETI, TANZANIA<span>2°20′ S &nbsp; 34°50′ E</span></div></div>
+      <div class="controls" role="group" aria-label="Scene controls">
+        <button id="play" class="icon-button" title="Pause walking (Space)" aria-label="Pause walking"><svg id="pause-icon" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg><svg id="play-icon" viewBox="0 0 24 24" hidden><path d="m8 5 11 7-11 7Z"/></svg></button>
+        <span class="divider"></span>
+        <label class="speed-label" for="speed">PACE</label><input id="speed" type="range" min="0.35" max="1.6" value="0.85" step="0.05" aria-label="Walking pace"><output id="speed-value" for="speed">0.85×</output>
+        <span class="divider"></span>
+        <button id="view" title="Change camera (V)">View <span>↗</span></button>
+        <button id="reset" class="icon-button" title="Reset camera (R)" aria-label="Reset camera"><svg viewBox="0 0 24 24"><path d="M5 8a8 8 0 1 1-1 8M5 3v5h5"/></svg></button>
+      </div>
+      <button class="notes-button" id="notes" aria-controls="facts">Field notes <span>+</span></button>
+    </footer>
+    <div class="interaction-hint" id="hint">DRAG TO EXPLORE <span>·</span> SCROLL TO GET CLOSER</div>
+    <div id="loading"><span class="loader-mark">〰</span><p>Finding our stride…</p></div>
+    <div id="error" hidden><h2>The scene couldn’t start.</h2><p>This experience needs a browser with WebGL enabled. Please try a recent version of Chrome, Firefox, or Safari.</p><p id="error-detail"></p></div>
+  </main>
+  <script src="three.min.js"></script>
+  <script src="giraffe.js"></script>
+</body>
+</html>

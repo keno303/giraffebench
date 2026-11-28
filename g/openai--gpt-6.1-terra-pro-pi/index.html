@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#e9dfc8">
+  <title>Giraffe — a study in motion</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="experience" aria-label="Interactive 3D giraffe study">
+    <div id="scene" aria-hidden="true"></div>
+    <div class="grain" aria-hidden="true"></div>
+    <header class="masthead">
+      <a class="brand" href="#" aria-label="Field notes home"><span class="brand-mark">✳</span> FIELDNOTES <span class="brand-divider"></span> <span class="brand-sub">THE NATURAL WORLD, IN MOTION</span></a>
+      <div class="edition">DIGITAL EXHIBIT <span> / </span> 001</div>
+    </header>
+
+    <section class="intro" aria-label="About the giraffe">
+      <div class="eyebrow"><span class="line"></span> MEET THE GENTLE GIANT</div>
+      <h1>Standing<br><em>above it all.</em></h1>
+      <p>A quiet moment on the savanna, in the company of the world's tallest land animal.</p>
+      <div class="species"><span class="species-icon">✳</span><div><strong>GIRAFFE</strong><i>Giraffa camelopardalis</i></div></div>
+    </section>
+
+    <aside class="annotation" aria-label="Giraffe fact">
+      <span class="annotation-number">01 / 03</span>
+      <span class="annotation-rule"></span>
+      <p>Born to<br><em>stand out.</em></p>
+      <small>No two giraffes share the same pattern of spots.</small>
+    </aside>
+
+    <div class="interaction-hint"><span class="mouse-icon"></span> DRAG TO EXPLORE <span class="hint-dot">·</span> SCROLL TO ZOOM</div>
+
+    <footer class="control-bar">
+      <div class="control-title"><span class="live-dot"></span><div><strong>WALK CYCLE</strong><small>A study in movement</small></div></div>
+      <button id="toggle" class="play-button" type="button" aria-label="Pause animation" title="Pause animation"><span id="toggle-icon">Ⅱ</span></button>
+      <div class="speed-control"><label for="speed">PACE <span id="speed-value">1.0×</span></label><input id="speed" type="range" min="0.3" max="1.8" step="0.1" value="1" aria-label="Walking pace"></div>
+      <button id="reset" class="reset-button" type="button" title="Reset camera"><span>↗</span> RESET VIEW</button>
+      <div class="footer-index">FIELD STUDY <b>№ 001</b></div>
+    </footer>
+    <div id="error" role="alert" hidden>WebGL is unavailable in this browser. Please enable hardware acceleration and try again.</div>
+  </main>
+  <script src="vendor/three.min.js"></script>
+  <script src="vendor/OrbitControls.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

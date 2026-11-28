@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Giraffe Walk — Three.js</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="scene" aria-label="Interactive 3D scene of a walking giraffe"></main>
+
+  <header class="brand">
+    <span class="brand__eyebrow">AN INTERACTIVE STUDY</span>
+    <h1>Giraffe <em>Walk</em></h1>
+  </header>
+
+  <section class="facts" aria-label="Giraffe facts">
+    <div class="fact"><strong>5.4 m</strong><span>standing tall</span></div>
+    <div class="rule"></div>
+    <div class="fact"><strong>60 km/h</strong><span>top speed</span></div>
+  </section>
+
+  <div class="controls">
+    <button id="pause" type="button" aria-label="Pause animation"><span class="pause-icon">Ⅱ</span><span class="play-icon">▶</span></button>
+    <div class="control-copy"><b id="state">WALKING</b><span>SPACE TO PAUSE</span></div>
+    <label class="speed">
+      <span>SPEED</span>
+      <input id="speed" type="range" min="0.2" max="1.8" value="1" step="0.05" aria-label="Walking speed">
+    </label>
+  </div>
+
+  <div class="hint">DRAG TO LOOK <span>•</span> SCROLL TO ZOOM</div>
+  <div id="loading"><span></span><p>Entering the savanna…</p></div>
+  <div id="error" hidden>Three.js could not be loaded. Connect to the internet and reload this page.</div>
+
+  <script src="three.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

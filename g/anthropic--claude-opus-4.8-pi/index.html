@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Walking Giraffe</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #87b9e6; }
+  #info {
+    position: absolute; top: 12px; left: 12px; z-index: 10;
+    font-family: -apple-system, system-ui, sans-serif; color: #2a2a2a;
+    font-size: 13px; line-height: 1.5; background: rgba(255,255,255,0.55);
+    padding: 8px 12px; border-radius: 8px; backdrop-filter: blur(4px);
+    user-select: none; max-width: 260px;
+  }
+  #info b { color: #6b4a1e; }
+  #controls { margin-top: 6px; }
+  #controls label { display: block; font-size: 12px; }
+  input[type=range] { width: 160px; }
+</style>
+</head>
+<body>
+<div id="info">
+  <b>Walking Giraffe</b> — Three.js<br />
+  Drag to orbit · scroll to zoom
+  <div id="controls">
+    <label>Speed <input id="speed" type="range" min="0" max="2.5" step="0.01" value="1" /></label>
+  </div>
+</div>
+
+<!-- Three.js (ES module from CDN; runs by opening the file directly) -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ------------------------------------------------------------------
+// Renderer / Scene / Camera
+// ------------------------------------------------------------------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87b9e6);
+scene.fog = new THREE.Fog(0x87b9e6, 40, 120);
+
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 500);
+camera.position.set(14, 10, 20);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 5.5, 0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 8;
+controls.maxDistance = 70;
+controls.maxPolarAngle = Math.PI * 0.49;
+controls.update();
+
+// ------------------------------------------------------------------
+// Lighting
+// ------------------------------------------------------------------
+const hemi = new THREE.HemisphereLight(0xcfe8ff, 0x6b8f3a, 0.65);
+scene.add(hemi);
+
+const sun = new THREE.DirectionalLight(0xfff3d6, 1.5);
+sun.position.set(18, 28, 12);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 90;
+const sc = 28;
+sun.shadow.camera.left = -sc;
+sun.shadow.camera.right = sc;
+sun.shadow.camera.top = sc;
+sun.shadow.camera.bottom = -sc;
+sun.shadow.bias = -0.0003;
+scene.add(sun);
+
+const fill = new THREE.DirectionalLight(0xbcd4ff, 0.35);
+fill.position.set(-14, 10, -10);
+scene.add(fill);
+
+// ------------------------------------------------------------------
+// Ground (savanna)
+// ------------------------------------------------------------------
+function makeGroundTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 512;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 512);
+  g.addColorStop(0, '#9fae53');
+  g.addColorStop(1, '#8a9a45');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 512);
+  // grass speckle
+  for (let i = 0; i < 6000; i++) {
+    const x = Math.random() * 512, y = Math.random() * 512;
+    const shade = Math.random();
+    ctx.fillStyle = shade > 0.5 ? 'rgba(120,140,60,0.5)' : 'rgba(170,185,95,0.5)';
+    ctx.fillRect(x, y, 1.5, 1.5 + Math.random() * 2.5);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(30, 30);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(400, 400),
+  new THREE.MeshStandardMaterial({ map: makeGroundTexture(), roughness: 1 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// ------------------------------------------------------------------
+// Giraffe coat texture (procedural spots on a tan base)
+// ------------------------------------------------------------------
+function makeCoatTexture() {
+  const S = 1024;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const ctx = c.getContext('2d');
+
+  // base tan
+  ctx.fillStyle = '#f0d9a6';
+  ctx.fillRect(0, 0, S, S);
+
+  // soft gradient variation
+  const g = ctx.createLinearGradient(0, 0, 0, S);
+  g.addColorStop(0, 'rgba(245,225,175,0.4)');
+  g.addColorStop(1, 'rgba(225,200,150,0.4)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, S, S);
+
+  // Voronoi-ish polygonal patches (reticulated giraffe look)
+  const sites = [];
+  const grid = 11;
+  const cell = S / grid;
+  for (let i = -1; i <= grid; i++) {
+    for (let j = -1; j <= grid; j++) {
+      sites.push({
+        x: (i + 0.5) * cell + (Math.random() - 0.5) * cell * 0.7,
+        y: (j + 0.5) * cell + (Math.random() - 0.5) * cell * 0.7,
+      });
+    }
+  }
+
+  // For each site draw an irregular blotch toward its nearest neighbors,
+  // leaving cream-colored "cracks" between them.
+  ctx.lineJoin = 'round';
+  for (const s of sites) {
+    // find a rough polygon around the site
+    const pts = [];
+    const n = 7 + Math.floor(Math.random() * 4);
+    const baseR = cell * 0.52;
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2;
+      const r = baseR * (0.6 + Math.random() * 0.55);
+      pts.push([s.x + Math.cos(a) * r, s.y + Math.sin(a) * r]);
+    }
+    // patch color (brownish, slightly varied)
+    const base = 95 + Math.random() * 35;
+    ctx.fillStyle = `rgb(${base + 40},${base + 8},${base - 30})`;
+    ctx.strokeStyle = '#f3e2b8';
+    ctx.lineWidth = cell * 0.14;
+    ctx.beginPath();
+    for (let k = 0; k <= pts.length; k++) {
+      const p0 = pts[k % pts.length];
+      const p1 = pts[(k + 1) % pts.length];
+      if (k === 0) ctx.moveTo(p0[0], p0[1]);
+      // quadratic smoothing between vertices
+      const mx = (p0[0] + p1[0]) / 2, my = (p0[1] + p1[1]) / 2;
+      ctx.quadraticCurveTo(p0[0], p0[1], mx, my);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return t;
+}
+
+const coatTex = makeCoatTexture();
+const coatMat = new THREE.MeshStandardMaterial({ map: coatTex, roughness: 0.85, metalness: 0.0 });
+const creamMat = new THREE.MeshStandardMaterial({ color: 0xf2e2bb, roughness: 0.9 });
+const darkMat = new THREE.MeshStandardMaterial({ color: 0x2a1c12, roughness: 0.7 });
+const hoofMat = new THREE.MeshStandardMaterial({ color: 0x3b2a1c, roughness: 0.5 });
+const ossiconeMat = new THREE.MeshStandardMaterial({ color: 0xcdb27f, roughness: 0.9 });
+const maneMat = new THREE.MeshStandardMaterial({ color: 0x6b4a24, roughness: 1 });
+
+function markShadow(obj) {
+  obj.traverse((o) => {
+    if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
+  });
+}
+
+// ------------------------------------------------------------------
+// Build the giraffe
+// ------------------------------------------------------------------
+const giraffe = new THREE.Group();
+scene.add(giraffe);
+
+// --- Body: tapered, higher at the shoulders (front) ---
+// Use a lathe-ish capsule made from a cylinder with scaled ends.
+const bodyGroup = new THREE.Group();
+giraffe.add(bodyGroup);
+
+const bodyGeo = new THREE.CapsuleGeometry(1.0, 3.6, 12, 24);
+// squash a touch vertically, widen for barrel chest
+bodyGeo.scale(1.0, 1.15, 1.35);
+const body = new THREE.Mesh(bodyGeo, coatMat);
+body.rotation.z = Math.PI / 2; // lie along X
+// taper the rear (negative X) smaller than the chest
+{
+  const pos = bodyGeo.attributes.position;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    // after z-rotation, local X maps to length; but we taper before rotation using local Y (capsule length axis is Y)
+  }
+}
+body.position.set(0, 7.2, 0);
+bodyGroup.add(body);
+
+// Taper by applying a non-uniform deform: shrink rear. CapsuleGeometry's long axis is Y.
+// Easier: build body from a custom tapered shape. Recreate:
+bodyGroup.remove(body);
+{
+  const len = 5.2;
+  const geo = new THREE.CylinderGeometry(1.25, 1.25, len, 24, 12, false);
+  const pos = geo.attributes.position;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    const t = (v.y + len / 2) / len; // 0 at rear(-y), 1 at front(+y)
+    // radius profile: rounder barrel, chest bigger than rump
+    const prof = 0.72 + 0.55 * Math.sin(Math.PI * (0.15 + t * 0.7)); // belly bulge
+    const chest = 0.85 + 0.35 * t; // front larger
+    const r = prof * chest;
+    v.x *= r;
+    v.z *= r * 1.05;
+    // round the caps a little
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.computeVertexNormals();
+  const bodyMesh = new THREE.Mesh(geo, coatMat);
+  bodyMesh.rotation.z = -Math.PI / 2;       // length along +X (front = +X)
+  bodyMesh.rotation.y = 0;
+  bodyMesh.rotation.x = 0;
+  // tilt so shoulders are higher than hips
+  bodyGroup.rotation.z = THREE.MathUtils.degToRad(-9);
+  bodyMesh.position.set(0, 0, 0);
+  bodyGroup.add(bodyMesh);
+  bodyGroup.position.set(0, 7.0, 0);
+
+  // rounded rear cap
+  const rump = new THREE.Mesh(new THREE.SphereGeometry(1.15, 20, 16), coatMat);
+  rump.scale.set(1.0, 1.1, 1.15);
+  rump.position.set(-2.6, 0, 0);
+  bodyGroup.add(rump);
+
+  // chest cap
+  const chestCap = new THREE.Mesh(new THREE.SphereGeometry(1.25, 20, 16), coatMat);
+  chestCap.scale.set(1.0, 1.15, 1.2);
+  chestCap.position.set(2.6, 0, 0);
+  bodyGroup.add(chestCap);
+}
+
+// --- Neck + Head rig ---
+// Neck base pivot sits at the front/top of the body.
+const neckBase = new THREE.Group();
+// attach relative to bodyGroup's local frame (front-top)
+neckBase.position.set(2.45, 1.0, 0);
+neckBase.rotation.z = THREE.MathUtils.degToRad(-32); // lean neck UP & forward (steep, giraffe-like)
+bodyGroup.add(neckBase);
+
+// Neck as a tapered, slightly curved cylinder
+const neckGroup = new THREE.Group();
+neckBase.add(neckGroup);
+{
+  const nlen = 6.6;
+  const geo = new THREE.CylinderGeometry(0.6, 0.92, nlen, 20, 16, false);
+  const pos = geo.attributes.position;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    const t = (v.y + nlen / 2) / nlen; // 0 bottom,1 top
+    // gentle S-curve bend forward along +? we bend in local x
+    const bend = Math.sin(t * Math.PI) * 0.12;
+    v.x += 0; // keep straight-ish; curve applied by group
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.computeVertexNormals();
+  const neck = new THREE.Mesh(geo, coatMat);
+  neck.position.y = nlen / 2;
+  neckGroup.add(neck);
+
+  // Mane along the back of the neck
+  const maneCount = 16;
+  for (let i = 0; i < maneCount; i++) {
+    const t = i / (maneCount - 1);
+    const seg = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.5, 6), maneMat);
+    const r = 0.95 - 0.23 * t;
+    seg.position.set(-r * 0.78, t * nlen, 0);
+    seg.rotation.z = THREE.MathUtils.degToRad(-120);
+    neckGroup.add(seg);
+  }
+
+  // --- Head group at top of neck ---
+  const headPivot = new THREE.Group();
+  headPivot.position.set(0, nlen, 0);
+  headPivot.rotation.z = THREE.MathUtils.degToRad(58); // tip the head forward/down from the upright neck
+  neckGroup.add(headPivot);
+  giraffe.userData.headPivot = headPivot;
+
+  // skull
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.62, 20, 16), coatMat);
+  skull.scale.set(1.0, 0.95, 0.9);
+  skull.position.set(0, 0.2, 0);
+  headPivot.add(skull);
+
+  // elongated snout/muzzle
+  const muzzleGeo = new THREE.CylinderGeometry(0.42, 0.5, 1.4, 16);
+  muzzleGeo.translate(0, 0.7, 0);
+  const muzzle = new THREE.Mesh(muzzleGeo, coatMat);
+  muzzle.rotation.z = THREE.MathUtils.degToRad(-8);
+  headPivot.add(muzzle);
+  // nose tip (darker)
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.46, 16, 12), creamMat);
+  nose.scale.set(1, 0.7, 0.95);
+  nose.position.set(0.05, 1.42, 0);
+  headPivot.add(nose);
+  // nostrils
+  for (const s of [-1, 1]) {
+    const n = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), darkMat);
+    n.position.set(0.28, 1.5, s * 0.17);
+    headPivot.add(n);
+  }
+
+  // eyes
+  for (const s of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 12), darkMat);
+    eye.position.set(-0.15, 0.42, s * 0.42);
+    headPivot.add(eye);
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    glint.position.set(-0.02, 0.5, s * 0.5);
+    headPivot.add(glint);
+  }
+
+  // ears
+  for (const s of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), coatMat);
+    ear.scale.set(0.35, 0.9, 0.5);
+    ear.position.set(-0.35, 0.55, s * 0.62);
+    ear.rotation.x = s * THREE.MathUtils.degToRad(35);
+    ear.rotation.z = THREE.MathUtils.degToRad(20);
+    headPivot.add(ear);
+  }
+
+  // ossicones (horns)
+  for (const s of [-1, 1]) {
+    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.55, 10), ossiconeMat);
+    stalk.position.set(-0.05, 0.85, s * 0.22);
+    headPivot.add(stalk);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), darkMat);
+    knob.position.set(-0.05, 1.12, s * 0.22);
+    headPivot.add(knob);
+  }
+}
+
+// --- Legs ---
+// Each leg: hip pivot -> upper leg -> knee pivot -> lower leg -> hoof
+// Front legs attach near chest, hind near rump (in bodyGroup local space).
+function buildLeg(name, hipX, hipZ, isFront) {
+  const hip = new THREE.Group();
+  // place in giraffe space (not tilted body) so legs hang vertically-ish.
+  giraffe.add(hip);
+
+  const upperLen = 2.6;
+  const lowerLen = 2.5;
+
+  // upper leg (thigh / humerus)
+  const upperGeo = new THREE.CylinderGeometry(0.34, 0.26, upperLen, 14);
+  upperGeo.translate(0, -upperLen / 2, 0);
+  const upper = new THREE.Mesh(upperGeo, coatMat);
+  hip.add(upper);
+  // shoulder/haunch muscle
+  const haunch = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 12), coatMat);
+  haunch.scale.set(0.9, 1.1, 0.8);
+  haunch.position.y = -0.1;
+  hip.add(haunch);
+
+  // knee pivot (child of hip so it inherits the hip swing)
+  const knee = new THREE.Group();
+  knee.position.y = -upperLen;
+  hip.add(knee);
+
+  const lowerGeo = new THREE.CylinderGeometry(0.2, 0.13, lowerLen, 12);
+  lowerGeo.translate(0, -lowerLen / 2, 0);
+  const lower = new THREE.Mesh(lowerGeo, coatMat);
+  knee.add(lower);
+
+  // ankle + hoof
+  const ankle = new THREE.Group();
+  ankle.position.y = -lowerLen;
+  knee.add(ankle);
+  const hoofGeo = new THREE.CylinderGeometry(0.17, 0.22, 0.45, 12);
+  hoofGeo.translate(0, -0.22, 0);
+  const hoof = new THREE.Mesh(hoofGeo, hoofMat);
+  ankle.add(hoof);
+
+  // position hip in giraffe space; body top is ~7, shoulders higher
+  const topY = isFront ? 8.1 : 7.6;
+  hip.position.set(hipX, topY, hipZ);
+
+  return { name, hip, knee, ankle, isFront, upperLen, lowerLen };
+}
+
+const legs = [
+  buildLeg('FL', 2.3, 0.75, true),
+  buildLeg('FR', 2.3, -0.75, true),
+  buildLeg('HL', -2.2, 0.82, false),
+  buildLeg('HR', -2.2, -0.82, false),
+];
+
+// --- Tail ---
+const tail = new THREE.Group();
+tail.position.set(-3.6, 0.3, 0);          // relative to bodyGroup
+tail.rotation.z = THREE.MathUtils.degToRad(120);
+bodyGroup.add(tail);
+{
+  const tgeo = new THREE.CylinderGeometry(0.1, 0.05, 3.0, 8);
+  tgeo.translate(0, 1.5, 0);
+  const tseg = new THREE.Mesh(tgeo, coatMat);
+  tail.add(tseg);
+  const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), darkMat);
+  tuft.scale.set(1, 1.6, 1);
+  tuft.position.y = 3.05;
+  tail.add(tuft);
+}
+giraffe.userData.tail = tail;
+
+markShadow(giraffe);
+
+// lift whole giraffe so hooves rest on ground (hoof bottom ~ topY - upper - lower - 0.45)
+// front hoof bottom ≈ 8.1 - 2.6 - 2.5 - 0.44 = 2.56 ... that's above 0, so lower the giraffe.
+// Simplest: set giraffe.position.y so feet touch 0. Lowest foot bottom:
+const footBottom = 7.6 - 2.6 - 2.5 - 0.44; // hind: 2.06
+giraffe.position.y = -footBottom; // bring feet near ground
+
+// ------------------------------------------------------------------
+// Walk animation
+// ------------------------------------------------------------------
+// Giraffes "pace": both legs on the SAME side swing together.
+// Left side (FL, HL) in phase; right side (FR, HR) opposite phase.
+const gaitPhase = {
+  FL: 0.0,
+  HL: 0.08,   // slight offset for realism
+  FR: Math.PI,
+  HR: Math.PI + 0.08,
+};
+
+const clock = new THREE.Clock();
+let walkPhase = 0;
+const speedSlider = document.getElementById('speed');
+
+function animateLeg(leg, phase, speed) {
+  // swing phase: leg lifts & moves forward; stance: plants & moves back
+  const s = Math.sin(phase);
+  const c = Math.cos(phase);
+
+  // Hip swing (fore/aft). Front and hind differ slightly in amplitude.
+  const hipAmp = leg.isFront ? 0.5 : 0.55;
+  const hipSwing = s * hipAmp;
+  leg.hip.rotation.z = hipSwing;
+
+  // Knee bend: flex during the lift (swing) part of the cycle.
+  // Lift happens when the leg is moving forward (c > 0 region).
+  // Sharpen the lift so the knee mainly flexes while the foot is airborne,
+  // and stays nearly straight during the weight-bearing stance phase.
+  const lift = Math.pow(Math.max(0, c), 1.4); // 0..1 during forward swing
+  const kneeBend = leg.isFront
+    ? -0.1 - lift * 0.95                 // front knee bends backward
+    :  0.12 + lift * 1.0;                // hind knee bends forward (stifle)
+  leg.knee.rotation.z = kneeBend;
+
+  // Ankle/hoof counter-rotate a touch to keep hoof flatter, and tuck on lift
+  leg.ankle.rotation.z = leg.isFront
+    ? (0.08 + lift * 0.5)
+    : (-0.08 - lift * 0.45);
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const speed = parseFloat(speedSlider.value);
+
+  walkPhase += dt * speed * 4.2;
+
+  for (const leg of legs) {
+    animateLeg(leg, walkPhase + gaitPhase[leg.name], speed);
+  }
+
+  // Body vertical bob + slight pitch, scaled by speed
+  const bob = Math.sin(walkPhase * 2) * 0.12 * (0.3 + speed);
+  const sway = Math.sin(walkPhase) * 0.05 * speed; // lateral roll (pacing sways side to side)
+  giraffe.position.y = -footBottom + bob;
+  giraffe.rotation.z = sway * 0.35;
+
+  // Neck sway: long neck bobs fore/aft opposite to body (momentum)
+  const headPivot = giraffe.userData.headPivot;
+  // gently rock the whole neck base
+  // (neckBase is under bodyGroup)
+  neckBase.rotation.z = THREE.MathUtils.degToRad(-32) + Math.sin(walkPhase * 2 + 0.6) * 0.05 * (0.4 + speed);
+  if (headPivot) {
+    headPivot.rotation.x = Math.sin(walkPhase * 2) * 0.05 * speed;
+    headPivot.rotation.z = THREE.MathUtils.degToRad(58) + Math.sin(walkPhase * 2 + 1.1) * 0.05 * (0.4 + speed);
+  }
+
+  // Tail swish
+  const tail = giraffe.userData.tail;
+  tail.rotation.x = Math.sin(walkPhase * 1.3) * 0.5;
+  tail.rotation.z = THREE.MathUtils.degToRad(120) + Math.sin(walkPhase * 0.9) * 0.15;
+
+  // Ears flick occasionally
+  // (left as subtle static for now)
+
+  // Move forward across the savanna and loop, while keeping camera framing.
+  // We translate the giraffe along +X and recycle; ground is huge so it reads as walking.
+  const forward = dt * speed * 3.4;
+  giraffe.position.x += forward;
+  if (giraffe.position.x > 24) giraffe.position.x = -24;
+
+  // Camera target follows the giraffe horizontally a bit (comment out for fixed cam)
+  controls.target.x += (giraffe.position.x - controls.target.x) * 0.02;
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+
+// ------------------------------------------------------------------
+// Resize
+// ------------------------------------------------------------------
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Add a few background acacia-ish trees for depth
+function makeTree(x, z, scale) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.25, 0.4, 5, 8),
+    new THREE.MeshStandardMaterial({ color: 0x6b4a2a, roughness: 1 })
+  );
+  trunk.position.y = 2.5;
+  g.add(trunk);
+  const canopy = new THREE.Mesh(
+    new THREE.SphereGeometry(2.6, 12, 8),
+    new THREE.MeshStandardMaterial({ color: 0x4e6b2a, roughness: 1 })
+  );
+  canopy.scale.set(1.6, 0.6, 1.6);
+  canopy.position.y = 5.2;
+  g.add(canopy);
+  g.position.set(x, 0, z);
+  g.scale.setScalar(scale);
+  g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  scene.add(g);
+}
+makeTree(-20, -14, 1.3);
+makeTree(18, -20, 1.6);
+makeTree(-28, 10, 1.1);
+makeTree(30, 8, 1.4);
+</script>
+</body>
+</html>

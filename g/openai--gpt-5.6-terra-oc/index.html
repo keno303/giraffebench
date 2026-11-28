@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Giraffe — Serengeti Walk</title>
+  <style>
+    * { box-sizing:border-box } body { margin:0; overflow:hidden; background:#dbe4df; font-family:Georgia,serif; color:#fff }
+    canvas { display:block } #title { position:fixed; top:26px; left:30px; pointer-events:none; text-shadow:0 2px 10px #253224; }
+    #title h1 { margin:0; font-size:28px; letter-spacing:.14em; font-weight:normal } #title p { margin:5px 0; font:12px/1.45 Arial,sans-serif; letter-spacing:.16em; opacity:.88 }
+    #help { position:fixed; right:22px; bottom:20px; font:11px Arial,sans-serif; letter-spacing:.08em; background:#19231bbb; padding:10px 13px; border:1px solid #ffffff42; border-radius:2px }
+    #loader { position:fixed; inset:0; display:grid; place-items:center; background:#dbe4df; color:#473b21; font:16px Arial,sans-serif; letter-spacing:.16em; z-index:2; transition:opacity .8s }
+  </style>
+</head>
+<body>
+<div id="loader">ENTERING THE SAVANNAH</div>
+<div id="title"><h1>SERENGETI</h1><p>A GIRAFFE IN MOTION</p></div>
+<div id="help">DRAG TO LOOK &nbsp; · &nbsp; SCROLL TO ZOOM</div>
+<!-- The non-module distribution keeps this usable from file:// without a build or web server. -->
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script>
+(() => {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xb9d1d6);
+  scene.fog = new THREE.Fog(0xb9d1d6, 38, 120);
+  const camera = new THREE.PerspectiveCamera(43, innerWidth/innerHeight, .1, 300);
+  camera.position.set(18, 8.5, 22);
+  const renderer = new THREE.WebGLRenderer({antialias:true, powerPreference:'high-performance'});
+  renderer.setSize(innerWidth,innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.outputEncoding=THREE.sRGBEncoding;
+  renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; document.body.appendChild(renderer.domElement);
+
+  const hemi=new THREE.HemisphereLight(0xe4f3ff,0x726039,2.15); scene.add(hemi);
+  const sun=new THREE.DirectionalLight(0xffe5bb,2.8); sun.position.set(-18,25,10); sun.castShadow=true; sun.shadow.mapSize.set(2048,2048); sun.shadow.camera.left=-22;sun.shadow.camera.right=22;sun.shadow.camera.top=22;sun.shadow.camera.bottom=-22; scene.add(sun);
+
+  // Ground: a softly varied canvas texture keeps the scene entirely procedural.
+  function canvasTex(draw, size=512) { const c=document.createElement('canvas');c.width=c.height=size;draw(c.getContext('2d'),size);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace; return t; }
+  const earthTex=canvasTex((x,s)=>{x.fillStyle='#b89a62';x.fillRect(0,0,s,s); for(let i=0;i<8000;i++){let a=Math.random()*.13;x.fillStyle=`rgba(75,55,26,${a})`;x.fillRect(Math.random()*s,Math.random()*s,1+Math.random()*2,1);}});
+  earthTex.repeat.set(18,18); const ground=new THREE.Mesh(new THREE.PlaneGeometry(250,250),new THREE.MeshStandardMaterial({map:earthTex,roughness:1}));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+
+  const coat=0xd89b42, dark=0x573619, mane=0x352619, cream=0xe8c879;
+  const coatMat=new THREE.MeshStandardMaterial({color:coat,roughness:.87});
+  const darkMat=new THREE.MeshStandardMaterial({color:dark,roughness:.95}); const hoofMat=new THREE.MeshStandardMaterial({color:0x292019,roughness:1});
+  const giraffe=new THREE.Group();giraffe.position.set(0,0,0); scene.add(giraffe);
+  function mesh(geo,mat,pos,scale, parent=giraffe){const m=new THREE.Mesh(geo,mat);m.position.copy(pos);if(scale)m.scale.copy(scale);m.castShadow=m.receiveShadow=true;parent.add(m);return m}
+  // trunk
+  mesh(new THREE.SphereGeometry(1,30,20),coatMat,new THREE.Vector3(0,4.55,0),new THREE.Vector3(2.55,1.15,1.08));
+  // sloped shoulders and rump give the animal silhouette less primitive volume
+  mesh(new THREE.SphereGeometry(1,24,16),coatMat,new THREE.Vector3(-1.95,4.35,0),new THREE.Vector3(1.05,1.28,1.05));
+  mesh(new THREE.SphereGeometry(1,24,16),coatMat,new THREE.Vector3(2.0,4.25,0),new THREE.Vector3(1.05,1.13,1.02));
+
+  // Neck follows a gentle forward diagonal, composed of tapered overlapping sections.
+  const neck=new THREE.Group(); neck.position.set(-1.72,5.0,0); neck.rotation.z=-.20;giraffe.add(neck);
+  mesh(new THREE.CylinderGeometry(.60,.87,4.45,22,8),coatMat,new THREE.Vector3(0,2.05,0),null,neck);
+  const neckTop=new THREE.Group();neckTop.position.set(0,4.1,0);neck.add(neckTop);
+  mesh(new THREE.SphereGeometry(1,24,16),coatMat,new THREE.Vector3(-.40,.45,0),new THREE.Vector3(1.12,.74,.75),neckTop);
+  // muzzle / ears / ossicones
+  mesh(new THREE.SphereGeometry(1,18,12),cream,new THREE.Vector3(-1.20,.28,0),new THREE.Vector3(.62,.42,.54),neckTop);
+  const eyeWhite=new THREE.MeshStandardMaterial({color:0xf6ead5,roughness:.6});
+  [-1,1].forEach(z=>{mesh(new THREE.SphereGeometry(.19,12,8),eyeWhite,new THREE.Vector3(-.62,.65,z*.57),null,neckTop);mesh(new THREE.SphereGeometry(.09,12,8),hoofMat,new THREE.Vector3(-.70,.65,z*.67),null,neckTop);
+    const ear=mesh(new THREE.SphereGeometry(1,16,8),coatMat,new THREE.Vector3(-.15,.72,z*1.0),new THREE.Vector3(.55,.17,.32),neckTop);ear.rotation.x=z*.36;});
+  [-.18,.45].forEach(z=>{mesh(new THREE.CylinderGeometry(.09,.11,.48,10),darkMat,new THREE.Vector3(.13,1.2,z),null,neckTop);mesh(new THREE.SphereGeometry(.14,10,8),darkMat,new THREE.Vector3(.13,1.45,z),null,neckTop)});
+  // black mane down rear neck
+  for(let i=0;i<15;i++) mesh(new THREE.BoxGeometry(.17,.24,.32),mane,new THREE.Vector3(.66,3.72-i*.255,0),null,neck);
+
+  // Tail with articulated droop and tuft.
+  const tail=new THREE.Group();tail.position.set(2.45,4.25,0);tail.rotation.z=.2;giraffe.add(tail);
+  mesh(new THREE.CylinderGeometry(.045,.075,1.55,8),coatMat,new THREE.Vector3(.35,-.72,0),null,tail); mesh(new THREE.SphereGeometry(.15,10,8),darkMat,new THREE.Vector3(.72,-1.45,0),new THREE.Vector3(.75,1.25,.8),tail);
+
+  // Four articulated legs. Hips/knees are hierarchy pivots so the gait remains animal-like.
+  const legs=[];
+  function leg(x,z,front){
+    const hip=new THREE.Group();hip.position.set(x,4.1,z);giraffe.add(hip);
+    const upper=mesh(new THREE.CylinderGeometry(.23,.31,2.25,14,5),coatMat,new THREE.Vector3(0,-1.10,0),null,hip);
+    const knee=new THREE.Group();knee.position.set(0,-2.16,0);hip.add(knee);
+    mesh(new THREE.CylinderGeometry(.17,.23,2.02,14,5),coatMat,new THREE.Vector3(0,-.98,0),null,knee);
+    const ankle=new THREE.Group();ankle.position.set(0,-1.94,0);knee.add(ankle);
+    mesh(new THREE.CylinderGeometry(.15,.17,.42,12),cream,new THREE.Vector3(0,-.18,0),null,ankle);
+    mesh(new THREE.SphereGeometry(.20,12,8),hoofMat,new THREE.Vector3(-.10,-.43,0),new THREE.Vector3(1.45,.55,.9),ankle);
+    legs.push({hip,knee,ankle,phase:front?0:Math.PI});
+  }
+  leg(-1.55,-.72,true); leg(-1.55,.72,false); leg(1.63,-.72,false);leg(1.63,.72,true);
+
+  // Organic-edged coat markings are flattened spheres, placed on both visible flanks plus neck.
+  const spots=[]; function spot(x,y,z,s,parent=giraffe){ const q=mesh(new THREE.CircleGeometry(1,7),darkMat,new THREE.Vector3(x,y,z),new THREE.Vector3(s,s,1),parent);q.rotation.y=z>0?Math.PI/2:-Math.PI/2;spots.push(q); }
+  [[-1.7,4.8,.92,.45],[-.75,4.8,1.08,.54],[.25,4.9,1.1,.42],[1.2,4.65,1.02,.55],[2.0,4.45,.92,.4],[-1.35,4.15,1.05,.4],[-.25,4.15,1.13,.43],[.7,4.1,1.08,.54],[1.75,3.95,.88,.38],[-1.9,5.55,.8,.34],[-1.7,6.3,.7,.3],[-1.48,7.1,.63,.28],[-1.27,7.9,.57,.25],[-.9,8.72,.5,.23]].forEach(a=>{spot(...a);spot(a[0],a[1],-a[2],a[3]);});
+  // markings on the neck face and legs
+  for(let i=0;i<9;i++){let y=3.55+i*.47; spot(.48,y,.62,.19,neck); spot(.48,y,-.62,.19,neck)}
+  legs.forEach(({hip},n)=>{for(let j=0;j<3;j++)spot(0,-.7-j*.58,(n%2?.27:-.27),.14,hip)});
+
+  // Acacias in the distance.
+  function acacia(x,z,scale){const g=new THREE.Group();g.position.set(x,0,z);g.scale.setScalar(scale);scene.add(g);mesh(new THREE.CylinderGeometry(.13,.28,3.5,7),new THREE.MeshStandardMaterial({color:0x5b4225,roughness:1}),new THREE.Vector3(0,1.7,0),null,g); for(let i=0;i<5;i++){let a=i*1.25;let b=mesh(new THREE.CylinderGeometry(.04,.11,1.7,6),darkMat,new THREE.Vector3(Math.cos(a)*.62,3.1,Math.sin(a)*.62),null,g);b.rotation.z=Math.cos(a)*.85;b.rotation.x=Math.sin(a)*.85;} const leaf=new THREE.MeshStandardMaterial({color:0x516636,roughness:1});[[0,3.8,0,2.4],[1.2,3.55,.2,1.45],[-1.1,3.5,.15,1.5]].forEach(v=>mesh(new THREE.SphereGeometry(1,10,7),leaf,new THREE.Vector3(v[0],v[1],v[2]),new THREE.Vector3(v[3],.42,v[3]*.65),g));}
+  acacia(-17,-14,1.4);acacia(16,-19,1.8);acacia(-25,5,.9);acacia(24,7,.85);
+  // sparse gold grass
+  const grassMat=new THREE.LineBasicMaterial({color:0x88733f,transparent:true,opacity:.55});for(let i=0;i<150;i++){let x=(Math.random()-.5)*48,z=(Math.random()-.5)*35;if(Math.abs(x)<4&&Math.abs(z)<3)continue;let h=.12+Math.random()*.28;let geo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x,0,z),new THREE.Vector3(x+(Math.random()-.5)*.15,h,z+(Math.random()-.5)*.15)]);scene.add(new THREE.Line(geo,grassMat));}
+
+  // camera orbit controls
+  let az=.63,el=.21,dist=23,drag=false,lx,ly; const target=new THREE.Vector3(0,4.4,0);
+  addEventListener('pointerdown',e=>{drag=true;lx=e.clientX;ly=e.clientY});addEventListener('pointerup',()=>drag=false);addEventListener('pointermove',e=>{if(!drag)return;az-=(e.clientX-lx)*.006;el=THREE.MathUtils.clamp(el-(e.clientY-ly)*.005,-.1,.65);lx=e.clientX;ly=e.clientY});addEventListener('wheel',e=>dist=THREE.MathUtils.clamp(dist+e.deltaY*.012,12,38),{passive:true});
+  addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+  const clock=new THREE.Clock();
+  function animate(){requestAnimationFrame(animate);const t=clock.getElapsedTime();
+    // A four-beat walk: opposing diagonal legs swing, knees flex during the lift.
+    legs.forEach((l,i)=>{let p=t*3.15+l.phase, s=Math.sin(p);l.hip.rotation.z=s*.31; l.knee.rotation.z=Math.max(0,-s)*.62-.08; l.ankle.rotation.z=-l.knee.rotation.z*.45;});
+    giraffe.position.x=Math.sin(t*.13)*.42;giraffe.position.y=Math.abs(Math.sin(t*3.15))*.025;giraffe.rotation.y=Math.sin(t*.13)*.035;
+    tail.rotation.y=Math.sin(t*2.3)*.28;neck.rotation.z=-.20+Math.sin(t*1.6)*.014; neckTop.rotation.y=Math.sin(t*1.05)*.075;
+    camera.position.set(target.x+dist*Math.sin(az)*Math.cos(el),target.y+dist*Math.sin(el)+1,target.z+dist*Math.cos(az)*Math.cos(el));camera.lookAt(target);renderer.render(scene,camera);
+  }animate();
+  setTimeout(()=>{const l=document.getElementById('loader');l.style.opacity=0;setTimeout(()=>l.remove(),850)},450);
+})();
+</script>
+</body>
+</html>

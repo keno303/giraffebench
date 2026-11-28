@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Giraffe — Golden Hour Walk</title>
+  <style>
+    :root { --ink:#2f241b; --muted:#745f4c; --gold:#df9d43; --line:rgba(72,46,25,.16); }
+    * { box-sizing:border-box; }
+    html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#d9a462; color:var(--ink); font-family: Georgia, 'Times New Roman', serif; }
+    #scene { position:fixed; inset:0; }
+    .hud { position:fixed; inset:0; pointer-events:none; padding:clamp(24px,5vw,72px); display:flex; flex-direction:column; justify-content:space-between; }
+    header { display:flex; justify-content:space-between; align-items:flex-start; }
+    .eyebrow { font:600 10px/1.2 Arial,sans-serif; letter-spacing:.25em; text-transform:uppercase; color:#5d4834; opacity:.8; }
+    h1 { margin:13px 0 0; font-size:clamp(42px,7vw,90px); font-weight:400; line-height:.86; letter-spacing:-.055em; color:#37271a; }
+    .badge { text-align:right; border-top:1px solid var(--line); padding-top:10px; font:600 10px/1.5 Arial,sans-serif; letter-spacing:.14em; text-transform:uppercase; color:#614a35; }
+    .badge span { display:block; font:italic 15px Georgia,serif; letter-spacing:0; text-transform:none; margin-top:3px; color:#382719; }
+    footer { display:flex; justify-content:space-between; align-items:end; gap:30px; }
+    .caption { max-width:310px; border-left:2px solid rgba(87,51,23,.4); padding-left:16px; color:#5b432f; font-size:15px; line-height:1.4; }
+    .caption strong { display:block; font:600 10px Arial,sans-serif; letter-spacing:.18em; text-transform:uppercase; margin-bottom:7px; color:#704c2a; }
+    .hint { text-align:right; font:10px Arial,sans-serif; letter-spacing:.14em; text-transform:uppercase; color:#654b31; opacity:.8; }
+    .hint b { font-size:15px; display:block; margin-bottom:6px; font-weight:400; }
+    .loading { position:fixed; inset:0; display:grid; place-items:center; background:#dda866; color:#4c3522; font:11px Arial,sans-serif; letter-spacing:.2em; text-transform:uppercase; transition:opacity .7s; z-index:5; }
+    .loading.done { opacity:0; pointer-events:none; }
+    @media (max-width:600px) { .badge { display:none; } .caption { max-width:220px; font-size:13px; } .hint { display:none; } }
+  </style>
+</head>
+<body>
+  <div id="scene"></div>
+  <div class="loading" id="loading">Preparing the savanna</div>
+  <main class="hud">
+    <header>
+      <div><div class="eyebrow">A study in movement · 01</div><h1>Golden<br>hour</h1></div>
+      <div class="badge">Giraffa camelopardalis<span>the gentle giant</span></div>
+    </header>
+    <footer>
+      <div class="caption"><strong>On the move</strong>A quiet crossing at the edge of the day. Watch the long, unhurried rhythm of a giraffe’s walk.</div>
+      <div class="hint"><b>✦</b>Drag to look around<br>Scroll to draw near</div>
+    </footer>
+  </main>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+  (() => {
+    'use strict';
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xdca767);
+    scene.fog = new THREE.Fog(0xdca767, 18, 68);
+    const camera = new THREE.PerspectiveCamera(36, innerWidth / innerHeight, .1, 130);
+    camera.position.set(9.8, 6.6, 15.1);
+    const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:false });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    document.getElementById('scene').appendChild(renderer.domElement);
+
+    const palette = { hide:0xd99742, light:0xf0bf68, dark:0x74411f, hoof:0x33251e, eye:0x1b1510, grass:0x736d39, soil:0x9a6436 };
+    const mat = (color, rough=1) => new THREE.MeshStandardMaterial({ color, roughness:rough, metalness:0 });
+    const hide = mat(palette.hide,.92), light = mat(palette.light), dark = mat(palette.dark), hoof = mat(palette.hoof), leaf = mat(0x566039), trunk = mat(0x69442b);
+    const root = new THREE.Group(); scene.add(root);
+    const giraffe = new THREE.Group(); giraffe.position.set(0,0,0); root.add(giraffe);
+    function mesh(geometry, material, parent, x=0,y=0,z=0) { const o=new THREE.Mesh(geometry,material); o.position.set(x,y,z); o.castShadow=true; o.receiveShadow=true; parent.add(o); return o; }
+    function ellipsoid(parent, x,y,z, sx,sy,sz, material=hide) { const o=mesh(new THREE.SphereGeometry(1,24,16),material,parent,x,y,z); o.scale.set(sx,sy,sz); return o; }
+    function cylinder(parent, x,y,z, r1,r2,h, material=hide, radial=16) { const o=mesh(new THREE.CylinderGeometry(r1,r2,h,radial),material,parent,x,y,z); return o; }
+    function spot(parent, x,y,z, sx,sy,sz, rot=0) { const o=ellipsoid(parent,x,y,z,sx,sy,sz,dark); o.rotation.z=rot; return o; }
+
+    // Body: soft volumes create a more organic silhouette than a single primitive.
+    ellipsoid(giraffe,0,4.05,0,2.75,1.55,1.12);
+    ellipsoid(giraffe,-1.6,4.18,.06,1.35,1.3,1.04);
+    ellipsoid(giraffe,1.66,4.16,0,1.25,1.28,1.02);
+    // Neck and mane
+    const neck = new THREE.Group(); neck.position.set(1.55,5.05,0); giraffe.add(neck);
+    cylinder(neck,0,2.0,0, .72,.98,4.25,hide,20).rotation.z=-.075;
+    for(let i=0;i<15;i++) { const y=.1+i*.31; const m=mesh(new THREE.ConeGeometry(.16,.42,5),dark,neck,-.63,y,.02); m.rotation.z=Math.PI/2; m.rotation.y=.15; }
+    // Head, muzzle, ears, ossicones
+    const head = new THREE.Group(); head.position.set(1.28,4.36,0); neck.add(head);
+    ellipsoid(head,0,0,0,.93,.88,.7);
+    ellipsoid(head,.62,-.2,0,1.03,.55,.63,light);
+    ellipsoid(head,1.12,-.25,0,.65,.38,.48,hide);
+    // ears
+    for(const s of [-1,1]) { const ear=ellipsoid(head,-.25,.55,s*.57,.48,.2,.35,light); ear.rotation.z=s*.42; ellipsoid(head,-.29,.57,s*.59,.3,.1,.23,dark).rotation.z=s*.42; }
+    for(const s of [-1,1]) { const horn=cylinder(head,-.3,.98,s*.25,.11,.09,.48,dark,10); horn.rotation.z=0; ellipsoid(head,-.3,1.25,s*.25,.15,.13,.15,dark); }
+    // eyes, lashes, nostril
+    for(const s of [-1,1]) { ellipsoid(head,.43,.22,s*.61,.12,.13,.07,hoof); ellipsoid(head,.48,.23,s*.67,.042,.05,.025,light); for(let i=0;i<3;i++) { const lash=mesh(new THREE.BoxGeometry(.025,.15,.025),dark,head,.41,.38,s*(.59+i*.055)); lash.rotation.z=(i-1)*.3; } }
+    ellipsoid(head,1.42,-.17,.38,.08,.07,.055,hoof); ellipsoid(head,1.42,-.17,-.38,.08,.07,.055,hoof);
+    // Patchwork, asymmetrical and varied like real coat markings.
+    const patches=[[-1.65,4.83,1.0,.48,.25,.22],[-.72,4.97,-1.0,.52,.3,.18],[.18,3.38,.94,.4,.3,.17],[1.08,4.85,-.95,.44,.3,.2],[2.15,4.25,.9,.5,.34,.18],[-2.25,3.9,-.7,.38,.3,.2],[2.0,3.65,-.55,.45,.36,.17],[-.4,3.5,.3,.42,.3,.2]];
+    patches.forEach(p=>spot(giraffe,...p));
+    for(let i=0;i<9;i++) { const a=i/8; spot(neck, Math.sin(i*2.2)*.72, .28+a*3.45, (i%2?-.7:.67), .34,.28,.16,(i%3-.8)*.35); }
+    [[-.1,.2,.48,.24,.15,.1],[.45,-.05,-.42,.2,.14,.1],[.2,.42,.35,.16,.1,.1]].forEach(p=>spot(head,...p));
+
+    // Legs use nested groups so the knee and hock naturally follow each stride.
+    const legs=[];
+    function makeLeg(x,z,phase) { const upper=new THREE.Group(); upper.position.set(x,3.55,z); giraffe.add(upper); cylinder(upper,0,-1.05,0,.27,.2,2.45,hide,14); const lower=new THREE.Group(); lower.position.set(0,-2.25,0); upper.add(lower); cylinder(lower,0,-.92,0,.16,.12,1.95,light,14); ellipsoid(lower,.1,-1.98,.03,.3,.14,.22,hoof); legs.push({upper,lower,phase}); }
+    makeLeg(-1.55,-.63,0); makeLeg(1.0,-.63,Math.PI); makeLeg(-1.55,.63,Math.PI); makeLeg(1.0,.63,0);
+    // Tail with tuft
+    const tail=new THREE.Group(); tail.position.set(-2.5,4.2,0); giraffe.add(tail); cylinder(tail,0,-.7,0,.11,.08,1.65,hide,10).rotation.z=-.35; const tuft=mesh(new THREE.ConeGeometry(.24,.75,7),dark,tail,-.33,-1.52,0); tuft.rotation.z=.1;
+
+    // Ground and atmospheric set dressing
+    const ground=mesh(new THREE.PlaneGeometry(150,150),mat(0xb6864e),scene,0,-.08,0); ground.rotation.x=-Math.PI/2; ground.receiveShadow=true;
+    const sun=new THREE.DirectionalLight(0xffd29a,3.2); sun.position.set(-12,18,8); sun.castShadow=true; sun.shadow.mapSize.set(2048,2048); sun.shadow.camera.left=-20; sun.shadow.camera.right=20; sun.shadow.camera.top=20; sun.shadow.camera.bottom=-10; scene.add(sun);
+    scene.add(new THREE.HemisphereLight(0xffdfa7,0x806344,1.5));
+    function acacia(x,z,s=1) { const t=new THREE.Group(); t.position.set(x,0,z); scene.add(t); cylinder(t,0,2.3,0,.18,.28,4.7,trunk,8).rotation.z=.08; const crown=ellipsoid(t,0,4.75,0,2.35*s,.48*s,1.05*s,leaf); ellipsoid(t,-1.35*s,4.62,.1,1.2*s,.35*s,.65*s,leaf); ellipsoid(t,1.25*s,4.65,-.1,1.25*s,.34*s,.65*s,leaf); }
+    acacia(-9,-8,1.2); acacia(10,-4,.85); acacia(-12,8,.7);
+    for(let i=0;i<42;i++) { const x=(Math.random()-.5)*45, z=(Math.random()-.5)*30; if(Math.abs(x)<4&&Math.abs(z)<4) continue; const g=new THREE.Group(); g.position.set(x,0,z); scene.add(g); cylinder(g,0,.3,0,.025,.035,.6,leaf,5).rotation.z=(Math.random()-.5)*.7; ellipsoid(g,0,.7,0,.18,.45,.12,leaf); }
+
+    // Lightweight orbit controls, intentionally local so file:// works without another dependency.
+    let targetYaw=.42, yaw=.42, targetPitch=.08, pitch=.08, distance=16, down=false, px=0,py=0;
+    renderer.domElement.addEventListener('pointerdown',e=>{down=true;px=e.clientX;py=e.clientY;renderer.domElement.setPointerCapture(e.pointerId);});
+    renderer.domElement.addEventListener('pointermove',e=>{if(!down)return; targetYaw-=(e.clientX-px)*.005; targetPitch+=(e.clientY-py)*.004; targetPitch=Math.max(-.18,Math.min(.42,targetPitch));px=e.clientX;py=e.clientY;});
+    renderer.domElement.addEventListener('pointerup',()=>down=false);
+    renderer.domElement.addEventListener('wheel',e=>{distance+=e.deltaY*.01;distance=Math.max(8,Math.min(21,distance));},{passive:true});
+    function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);} addEventListener('resize',resize);
+    const clock=new THREE.Clock();
+    function animate(){ requestAnimationFrame(animate); const t=clock.getElapsedTime();
+      // A slow four-beat walk, with opposing front/rear pairs and a soft weight shift.
+      legs.forEach((l,i)=>{const stride=Math.sin(t*2.55+l.phase); l.upper.rotation.z=stride*.34; l.upper.rotation.x=Math.cos(t*2.55+l.phase)*.08; l.lower.rotation.z=Math.max(0,stride)*-.2;});
+      giraffe.position.x=Math.sin(t*.42)*.7; giraffe.rotation.y=Math.sin(t*.42)*.035; neck.rotation.z=Math.sin(t*2.55)*.018; head.rotation.z=Math.sin(t*2.55+.5)*.025; tail.rotation.z=Math.sin(t*2.55+1)*.08;
+      yaw+=(targetYaw-yaw)*.06; pitch+=(targetPitch-pitch)*.06; const cp=Math.cos(pitch), sp=Math.sin(pitch); camera.position.set(Math.sin(yaw)*distance*cp,6.0+sp*distance*.6,Math.cos(yaw)*distance*cp); camera.lookAt(giraffe.position.x,4.45,0);
+      renderer.render(scene,camera);
+    }
+    animate(); setTimeout(()=>document.getElementById('loading').classList.add('done'),500);
+  })();
+  </script>
+</body>
+</html>

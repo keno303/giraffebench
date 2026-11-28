@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#dce8db">
+  <title>Longstride — A Giraffe in Motion</title>
+  <style>
+    :root{color-scheme:light;--ink:#27372f;--muted:#718078;--paper:#f6f5ed;--line:rgba(39,55,47,.13)}
+    *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#dce8db;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ink)}
+    #stage{position:fixed;inset:0}canvas{display:block;width:100%;height:100%;outline:none}
+    .veil{position:fixed;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(242,246,236,.76) 0%,rgba(242,246,236,.44) 28%,transparent 56%),linear-gradient(0deg,rgba(65,86,72,.1),transparent 25%)}
+    header{position:fixed;top:30px;left:clamp(22px,5vw,76px);z-index:2;pointer-events:none}.eyebrow{font-size:10px;letter-spacing:.22em;text-transform:uppercase;font-weight:750;color:#718078}.brand{font-family:Georgia,"Times New Roman",serif;font-size:clamp(35px,5vw,61px);letter-spacing:-.055em;line-height:1;margin:9px 0 8px;font-weight:500}.subtitle{font-family:Georgia,"Times New Roman",serif;font-size:17px;color:#66776b;font-style:italic}
+    .note{position:fixed;left:clamp(22px,5vw,76px);bottom:34px;z-index:2;font-size:11px;letter-spacing:.04em;color:#627168;display:flex;align-items:center;gap:10px;pointer-events:none}.note:before{content:"";width:25px;height:1px;background:#8c9a8c}
+    .panel{position:fixed;right:clamp(18px,4vw,58px);bottom:30px;z-index:3;display:flex;align-items:center;gap:7px;padding:7px;background:rgba(249,249,242,.82);border:1px solid rgba(255,255,255,.8);box-shadow:0 8px 30px rgba(34,52,41,.1);backdrop-filter:blur(16px);border-radius:999px}
+    button{font:inherit;color:var(--ink);border:0;background:transparent;cursor:pointer}button:focus-visible{outline:2px solid #94733a;outline-offset:3px}.control{height:36px;padding:0 14px;border-radius:999px;font-size:11px;font-weight:650;letter-spacing:.025em;transition:background .2s,transform .2s}.control:hover{background:rgba(53,75,60,.09)}.control:active{transform:scale(.96)}.control.active{background:#31483b;color:#f8f6ec}.divider{height:20px;width:1px;background:var(--line)}.speed{height:30px;padding:0 10px;border-radius:999px;font-size:10px;color:var(--muted)}.speed.active{color:var(--ink);background:#e7e9df;font-weight:750}.icon{display:inline-block;width:12px;margin-right:5px;text-align:center}
+    .loading{position:fixed;inset:0;z-index:5;display:grid;place-items:center;background:#dce8db;transition:opacity .6s}.loading.hidden{opacity:0;pointer-events:none}.loading-inner{text-align:center;color:#526459;font-size:11px;letter-spacing:.17em;text-transform:uppercase}.spinner{width:27px;height:27px;border:1px solid rgba(55,77,61,.22);border-top-color:#526459;border-radius:50%;margin:0 auto 14px;animation:spin .9s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+    .error{position:fixed;inset:0;z-index:8;display:none;place-items:center;background:#e9eee4;padding:24px}.error.show{display:grid}.error-card{max-width:460px;padding:28px;background:#fbfaf4;border-radius:18px;box-shadow:0 15px 50px #24352920;line-height:1.6}.error-card h2{font-family:Georgia,serif;font-weight:500;font-size:28px;margin:0 0 8px}.error-card p{color:#637068;font-size:14px;margin:0}
+    @media(max-width:600px){header{top:22px}.panel{right:50%;transform:translateX(50%);bottom:20px;white-space:nowrap}.note{bottom:78px}.subtitle{font-size:15px}.veil{background:linear-gradient(90deg,rgba(242,246,236,.67),rgba(242,246,236,.2) 60%,transparent)}}
+  </style>
+</head>
+<body>
+  <div id="stage" aria-label="Animated Three.js giraffe scene"></div>
+  <div class="veil" aria-hidden="true"></div>
+  <header><div class="eyebrow">A portrait from the savanna</div><h1 class="brand">Longstride</h1><div class="subtitle">The quiet rhythm of a walk.</div></header>
+  <div class="note">Drag to look around <span aria-hidden="true">·</span> Scroll to move closer</div>
+  <nav class="panel" aria-label="Scene controls">
+    <button class="control active" id="play" aria-pressed="true"><span class="icon">Ⅱ</span><span>Pause</span></button>
+    <span class="divider" aria-hidden="true"></span>
+    <button class="speed" data-speed="0.65" aria-label="Slow walking speed">Slow</button>
+    <button class="speed active" data-speed="1" aria-label="Normal walking speed">Normal</button>
+    <button class="speed" data-speed="1.45" aria-label="Fast walking speed">Fast</button>
+  </nav>
+  <div class="loading" id="loading"><div class="loading-inner"><div class="spinner"></div>Preparing the savanna</div></div>
+  <div class="error" id="error"><div class="error-card"><h2>A little quiet out here.</h2><p>Three.js could not be loaded. Keep <code>three.min.js</code> beside <code>index.html</code>, then reopen the page.</p></div></div>
+
+  <!-- Local classic-script Three.js build: works from file:// with no server or network. -->
+  <script src="three.min.js" onerror="document.getElementById('error').classList.add('show');document.getElementById('loading').classList.add('hidden')"></script>
+  <script>
+  (() => {
+    'use strict';
+    if (!window.THREE) {
+      document.getElementById('error').classList.add('show');
+      document.getElementById('loading').classList.add('hidden');
+      return;
+    }
+    const THREE = window.THREE;
+    const stage = document.getElementById('stage');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xdce8db);
+    scene.fog = new THREE.Fog(0xdce8db, 11, 27);
+    const camera = new THREE.PerspectiveCamera(34, innerWidth / innerHeight, .1, 80);
+    const target = new THREE.Vector3(0, 2.35, 0);
+    let radius = 10.4, azimuth = .46, elevation = .30;
+    function placeCamera(){
+      elevation = THREE.MathUtils.clamp(elevation, .12, 1.12);
+      radius = THREE.MathUtils.clamp(radius, 7.4, 15.5);
+      camera.position.set(target.x + radius*Math.sin(azimuth)*Math.cos(elevation), target.y + radius*Math.sin(elevation), target.z + radius*Math.cos(azimuth)*Math.cos(elevation));
+      camera.lookAt(target);
+    }
+    placeCamera();
+
+    const renderer = new THREE.WebGLRenderer({antialias:true, alpha:false, powerPreference:'high-performance'});
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    stage.appendChild(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight(0xf4f5e9, 0x81907b, 1.2));
+    const sun = new THREE.DirectionalLight(0xfff0cf, 2.2);
+    sun.position.set(-4, 9, 5); sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.left = -8; sun.shadow.camera.right = 8; sun.shadow.camera.top = 9; sun.shadow.camera.bottom = -7;
+    sun.shadow.bias = -.00035; sun.shadow.normalBias = .025;
+    scene.add(sun);
+    const fill = new THREE.DirectionalLight(0xd4e2ed, .65); fill.position.set(5,4,-6); scene.add(fill);
+
+    // The irregular, staggered cell network evokes the pale seams and warm patches
+    // of a reticulated giraffe coat while remaining procedural and asset-free.
+    function makeCoatTexture(){
+      const c=document.createElement('canvas'); c.width=1024; c.height=1024;
+      const g=c.getContext('2d');
+      g.fillStyle='#efd18b'; g.fillRect(0,0,1024,1024);
+      const cols=8, rows=9, cw=1024/cols, ch=1024/rows;
+      let seed=12077;
+      const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
+      for(let y=-1;y<=rows;y++) for(let x=-1;x<=cols;x++){
+        const cx=x*cw+cw*.5+(y%2?cw*.5:0)+(rand()-.5)*35;
+        const cy=y*ch+ch*.5+(rand()-.5)*31;
+        const n=6+Math.floor(rand()*3), rx=cw*(.39+rand()*.07), ry=ch*(.39+rand()*.07);
+        const pts=[];
+        for(let i=0;i<n;i++){
+          const a=(i/n)*Math.PI*2, r=.84+rand()*.28;
+          pts.push([cx+Math.cos(a)*rx*r,cy+Math.sin(a)*ry*r]);
+        }
+        const shades=['#a96432','#b16d36','#9d5b30','#bb783d','#a56032'];
+        g.beginPath(); g.moveTo(pts[0][0],pts[0][1]);
+        for(let i=1;i<pts.length;i++)g.lineTo(pts[i][0],pts[i][1]); g.closePath();
+        g.fillStyle=shades[Math.floor(rand()*shades.length)]; g.fill();
+        g.lineJoin='round'; g.strokeStyle='#f1d590'; g.lineWidth=9+rand()*9; g.stroke();
+        g.beginPath(); g.moveTo(pts[0][0],pts[0][1]);
+        for(let i=1;i<pts.length;i++)g.lineTo(pts[i][0],pts[i][1]); g.closePath();
+        g.strokeStyle='rgba(89,49,26,.22)';g.lineWidth=2;g.stroke();
+      }
+      // Fine sunlit grain adds a little softness to the large coat surface.
+      for(let i=0;i<9000;i++){g.fillStyle=rand()>.5?'rgba(255,239,196,.12)':'rgba(89,54,30,.045)';g.fillRect(rand()*1024,rand()*1024,1+rand()*2,1+rand()*2)}
+      const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=renderer.capabilities.getMaxAnisotropy();t.encoding=THREE.sRGBEncoding;return t;
+    }
+    const coat=makeCoatTexture();
+    const hide=new THREE.MeshStandardMaterial({map:coat,roughness:.82});
+    const golden=new THREE.MeshStandardMaterial({color:0xe7bd73,roughness:.8});
+    const pale=new THREE.MeshStandardMaterial({color:0xf0d99f,roughness:.85});
+    const dark=new THREE.MeshStandardMaterial({color:0x493021,roughness:.72});
+    const hoofMat=new THREE.MeshStandardMaterial({color:0x342b25,roughness:.7});
+    const eyeMat=new THREE.MeshStandardMaterial({color:0x211a15,roughness:.28});
+    const glintMat=new THREE.MeshBasicMaterial({color:0xfff4d9});
+    const animal=new THREE.Group(); scene.add(animal);
+
+    function ellipsoid(parent,mat,pos,scale,seg=32){
+      const m=new THREE.Mesh(new THREE.SphereGeometry(1,seg,Math.max(16,Math.floor(seg*.65))),mat);
+      m.position.set(...pos);m.scale.set(...scale);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;
+    }
+    function taperedLink(parent,a,b,r1,r2,mat,radial=12){
+      const va=new THREE.Vector3(...a),vb=new THREE.Vector3(...b),d=vb.clone().sub(va);
+      const m=new THREE.Mesh(new THREE.CylinderGeometry(r2,r1,d.length(),radial,1,false),mat);
+      m.position.copy(va.add(vb).multiplyScalar(.5));m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;
+    }
+    function curvedNeck(parent){
+      const points=[new THREE.Vector3(0,2.92,-.73),new THREE.Vector3(0,3.25,-.92),new THREE.Vector3(0,3.72,-1.02),new THREE.Vector3(0,4.18,-1.04),new THREE.Vector3(0,4.5,-1.06)];
+      const curve=new THREE.CatmullRomCurve3(points); const rings=42, sides=24, verts=[],uv=[],idx=[];
+      for(let i=0;i<=rings;i++){
+        const t=i/rings,p=curve.getPoint(t),tan=curve.getTangent(t).normalize();
+        const n=new THREE.Vector3(1,0,0), b=new THREE.Vector3().crossVectors(tan,n).normalize();
+        const r=.38-.13*t+.025*Math.sin(t*Math.PI);
+        for(let j=0;j<=sides;j++){
+          const a=j/sides*Math.PI*2, v=p.clone().addScaledVector(n,Math.cos(a)*r).addScaledVector(b,Math.sin(a)*r);
+          verts.push(v.x,v.y,v.z);uv.push(j/sides,t*2.6);
+          if(i<rings&&j<sides){const q=i*(sides+1)+j;idx.push(q,q+1,q+sides+1,q+1,q+sides+2,q+sides+1)}
+        }
+      }
+      const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();
+      const mesh=new THREE.Mesh(geo,hide);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);
+      // A soft, short mane follows the back of the neck.
+      const maneMat=new THREE.MeshStandardMaterial({color:0x75502d,roughness:1});
+      taperedLink(parent,[0,3.14,-.62],[0,4.48,-.94],.075,.045,maneMat,8);
+    }
+
+    // Torso: broad rib cage, rounded rump, and a gently raised shoulder line.
+    ellipsoid(animal,hide,[0,2.55,.12],[.67,.79,1.25],48);
+    ellipsoid(animal,hide,[0,2.57,.83],[.64,.73,.65],40);
+    ellipsoid(animal,hide,[0,2.67,-.68],[.62,.78,.63],40);
+    ellipsoid(animal,pale,[0,2.05,.18],[.48,.22,.83],36);
+    curvedNeck(animal);
+
+    // Head silhouette, tapered muzzle, expressive eyes, ears, and ossicones.
+    ellipsoid(animal,golden,[0,4.48,-1.12],[.34,.45,.43],40);
+    ellipsoid(animal,hide,[0,4.37,-1.39],[.34,.25,.39],36);
+    ellipsoid(animal,golden,[0,4.33,-1.68],[.32,.23,.35],36);
+    ellipsoid(animal,pale,[0,4.24,-1.82],[.28,.13,.24],32);
+    // nostrils on either side of the soft muzzle
+    for(const side of [-1,1]){
+      ellipsoid(animal,dark,[side*.205,4.38,-1.77],[.035,.027,.055],16);
+      ellipsoid(animal,eyeMat,[side*.292,4.56,-1.29],[.066,.083,.048],24);
+      ellipsoid(animal,glintMat,[side*.323,4.59,-1.315],[.018,.023,.012],12);
+      // long, mobile ears angle outward from the crown
+      const ear=ellipsoid(animal,golden,[side*.39,4.71,-1.02],[.24,.105,.13],24);ear.rotation.z=side*-.27;ear.rotation.y=side*.22;
+      ellipsoid(animal,pale,[side*.43,4.725,-1.035],[.15,.035,.074],20).rotation.z=side*-.27;
+      taperedLink(animal,[side*.14,4.78,-1.03],[side*.18,5.04,-1.0],.075,.06,golden,12);
+      ellipsoid(animal,dark,[side*.18,5.045,-1],[.065,.07,.065],18);
+    }
+    // Tail and dark tuft.
+    taperedLink(animal,[0,2.83,1.22],[0,2.23,1.88],.075,.045,golden,12);
+    ellipsoid(animal,dark,[0,2.13,1.94],[.09,.23,.12],20).rotation.x=.35;
+
+    // Four articulated limbs. Opposite diagonal pairs share a gait phase.
+    const legs=[];
+    function makeLeg(x,z,phase,front){
+      const pivot=new THREE.Group();pivot.position.set(x,2.24,z);animal.add(pivot);
+      const upperLen=front?1.02:.96, lowerLen=front?1.05:1.09;
+      taperedLink(pivot,[0,0,0],[0,-upperLen,0],front?.17:.19,front?.12:.13,hide,16);
+      ellipsoid(pivot,golden,[0,-upperLen,0],[.132,.14,.135],20);
+      const lower=new THREE.Group();lower.position.y=-upperLen;pivot.add(lower);
+      taperedLink(lower,[0,0,0],[0,-lowerLen,0],.12,.083,hide,14);
+      // Distinct dark, split-looking hoof; slightly broader than the ankle.
+      const hoof=ellipsoid(lower,hoofMat,[0,-lowerLen-.105,0],[.16,.135,.19],24);
+      hoof.rotation.x=-.04;
+      legs.push({pivot,lower,phase,upperLen,lowerLen,front});
+    }
+    makeLeg(-.42,-.78,0,true); makeLeg(.42,-.78,Math.PI,true);
+    makeLeg(-.43,.91,Math.PI,false); makeLeg(.43,.91,0,false);
+
+    // A calm, dry-grass clearing with a faint warm horizon and scattered tufts.
+    const ground=new THREE.Mesh(new THREE.PlaneGeometry(200,200),new THREE.MeshStandardMaterial({color:0xc5c6a0,roughness:1}));
+    ground.rotation.x=-Math.PI/2;ground.position.y=-.075;ground.receiveShadow=true;scene.add(ground);
+    const groundDetail=new THREE.Group();scene.add(groundDetail);
+    let seed=8271; const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
+    const grassMat=[0x9d9d70,0xa8a478,0x898d68,0xb5a778].map(c=>new THREE.MeshStandardMaterial({color:c,roughness:1}));
+    for(let i=0;i<155;i++){
+      const a=rand()*Math.PI*2,r=2.7+rand()*8.5,x=Math.cos(a)*r,z=Math.sin(a)*r;
+      const tuft=new THREE.Group();tuft.position.set(x,0,z);groundDetail.add(tuft);
+      for(let j=0;j<3;j++){
+        const blade=new THREE.Mesh(new THREE.ConeGeometry(.022+rand()*.018,.2+rand()*.28,4),grassMat[Math.floor(rand()*grassMat.length)]);
+        blade.position.set((rand()-.5)*.12,.09+rand()*.04,(rand()-.5)*.1);blade.rotation.z=(rand()-.5)*.5;blade.rotation.x=(rand()-.5)*.5;tuft.add(blade);
+      }
+    }
+    // A few blurred silhouettes at the far edge suggest an open, spacious habitat.
+    const farMat=new THREE.MeshStandardMaterial({color:0x9baa8e,roughness:1});
+    for(let i=0;i<8;i++){
+      const x=(i-3.5)*2.5,z=-7.8-(i%3)*.5;
+      const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.09,.16,1.5+(i%3)*.35,7),farMat);trunk.position.set(x,.7,z);scene.add(trunk);
+      const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(.75+(i%2)*.22,1),farMat);crown.position.set(x,1.7+(i%3)*.16,z);crown.scale.y=.65;scene.add(crown);
+    }
+
+    // Mouse / touch orbit and wheel zoom, kept intentionally lightweight.
+    let dragging=false,lastX=0,lastY=0;
+    renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;lastY=e.clientY;renderer.domElement.setPointerCapture(e.pointerId)});
+    renderer.domElement.addEventListener('pointermove',e=>{if(!dragging)return;azimuth-=(e.clientX-lastX)*.006;elevation+=(e.clientY-lastY)*.004;lastX=e.clientX;lastY=e.clientY;placeCamera()});
+    renderer.domElement.addEventListener('pointerup',()=>dragging=false);
+    renderer.domElement.addEventListener('pointercancel',()=>dragging=false);
+    renderer.domElement.addEventListener('wheel',e=>{radius+=e.deltaY*.008;placeCamera()},{passive:true});
+    addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2))});
+
+    let running=true,speed=1;
+    const play=document.getElementById('play');
+    play.addEventListener('click',()=>{running=!running;play.classList.toggle('active',running);play.setAttribute('aria-pressed',String(running));play.innerHTML=running?'<span class="icon">Ⅱ</span><span>Pause</span>':'<span class="icon">▶</span><span>Resume</span>'});
+    document.querySelectorAll('[data-speed]').forEach(b=>b.addEventListener('click',()=>{speed=Number(b.dataset.speed);document.querySelectorAll('[data-speed]').forEach(x=>x.classList.toggle('active',x===b))}));
+
+    const clock=new THREE.Clock();let time=0;
+    function animate(){
+      requestAnimationFrame(animate);
+      const dt=Math.min(clock.getDelta(),.04);
+      if(running)time+=dt*speed;
+      const stride=time*3.25;
+      animal.position.y=running ? .035*(1-Math.cos(stride*2))*.5 : animal.position.y*.96;
+      animal.rotation.y=running ? .018*Math.sin(stride*.5) : animal.rotation.y*.96;
+      animal.rotation.z=running ? .009*Math.sin(stride*2) : animal.rotation.z*.96;
+      legs.forEach(l=>{
+        const swing=Math.sin(stride+l.phase), lift=Math.max(0,Math.cos(stride+l.phase));
+        l.pivot.rotation.x=swing*(l.front?.31:.27);
+        l.lower.rotation.x=.1+lift*(l.front?-.22:.29)+.035*Math.sin(stride+l.phase-1);
+      });
+      renderer.render(scene,camera);
+    }
+    animate();
+    requestAnimationFrame(()=>document.getElementById('loading').classList.add('hidden'));
+  })();
+  </script>
+</body>
+</html>

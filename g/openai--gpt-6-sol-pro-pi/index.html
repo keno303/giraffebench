@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#e9dcc1">
+  <title>The Long Stride — A Giraffe in Motion</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="experience">
+    <div id="scene" aria-label="Animated three-dimensional giraffe walking through a savanna" role="img"></div>
+    <div class="grain" aria-hidden="true"></div>
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark">✳</span><span>WILD <i>/</i> STUDIES</span></div>
+      <div class="edition">AN INTERACTIVE FIELD STUDY <span class="edition-line"></span> NO. 001</div>
+      <div class="live"><span class="live-dot"></span> LIVE SPECIMEN</div>
+    </header>
+    <section class="intro" aria-label="Introduction">
+      <div class="eyebrow"><span class="eyebrow-line"></span> THE SAVANNA SERIES <span class="index">01 / 04</span></div>
+      <h1>The long<br><em>stride.</em></h1>
+      <p class="intro-copy">An intimate look at the tallest traveler<br>on the African plains.</p>
+      <div class="species"><span class="species-rule"></span><span><strong>GIRAFFA CAMELOPARDALIS</strong><small>THE NORTHERN GIRAFFE</small></span></div>
+    </section>
+    <aside class="field-note" aria-label="Field notes">
+      <div class="note-heading"><span>FIELD NOTE</span><span>001 — LOCOMOTION</span></div>
+      <div class="note-rule"></div>
+      <p>Where most four-legged animals move diagonally, a giraffe moves both legs on the <em>same side</em> together.</p>
+      <div class="note-bottom"><span class="note-icon">↗</span><span>A gait unlike any other</span></div>
+    </aside>
+    <div class="horizon-label" aria-hidden="true"><span>AFRICAN SAVANNA</span><span class="horizon-line"></span><span>0° 04′ S, 36° 12′ E</span></div>
+    <footer class="controls">
+      <div class="controls-left">
+        <button id="play" class="play-button" type="button" aria-label="Pause animation"><span id="playIcon" class="pause-icon"><b></b><b></b></span></button>
+        <div class="control-title"><strong id="stateLabel">IN MOTION</strong><span>WALKING CYCLE</span></div>
+        <div class="control-divider"></div>
+        <div class="speed-control"><label for="speed">PACE <span id="speedValue">1.0×</span></label><input id="speed" type="range" min="0.3" max="2" value="1" step="0.1" aria-label="Walking speed"></div>
+      </div>
+      <div class="controls-right"><span class="drag-icon">⤾</span><span>DRAG TO EXPLORE<br><small>SCROLL TO ZOOM</small></span></div>
+    </footer>
+    <div class="corner-id">EST. 2026 <span>•</span> OBSERVE MORE CLOSELY</div>
+  </main>
+  <script src="three.min.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>

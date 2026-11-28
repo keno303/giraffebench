@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Realistic Walking Giraffe - Three.js</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #e0f7fa; }
+        canvas { display: block; }
+    </style>
+</head>
+<body>
+<script src="https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.min.js"></script>
+<script>
+// Scene setup
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xb3e5fc);
+
+// Camera
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth/window.innerHeight, 0.1, 1000);
+camera.position.set(15, 10, 25);
+camera.lookAt(0, 5, 0);
+
+// Renderer
+const renderer = new THREE.WebGLRenderer({antialias: true});
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+// Lights
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444444, 1.2);
+hemiLight.position.set(0, 20, 0);
+scene.add(hemiLight);
+
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+dirLight.position.set(-5, 10, 5);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.width = 2048;
+dirLight.shadow.mapSize.height = 2048;
+dirLight.shadow.camera.near = 0.5;
+dirLight.shadow.camera.far = 50;
+dirLight.shadow.camera.left = -15;
+dirLight.shadow.camera.right = 15;
+dirLight.shadow.camera.top = 15;
+dirLight.shadow.camera.bottom = -15;
+scene.add(dirLight);
+
+// Ground
+const groundGeo = new THREE.PlaneGeometry(100, 100);
+const groundTex = new THREE.TextureLoader().load('https://threejs.org/examples/textures/terrain/grasslight-big.jpg');
+groundTex.wrapS = groundTex.wrapT = THREE.RepeatWrapping;
+groundTex.repeat.set(10, 10);
+const groundMat = new THREE.MeshLambertMaterial({map: groundTex});
+const ground = new THREE.Mesh(groundGeo, groundMat);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = 0;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// Giraffe basic parts container
+const giraffe = new THREE.Group();
+scene.add(giraffe);
+
+// Materials
+const bodyMat = new THREE.MeshStandardMaterial({color: 0xffd27f, roughness: 0.7});
+const spotsMat = new THREE.MeshStandardMaterial({color: 0x6b4513, roughness: 0.8});
+
+// Body
+const bodyGeo = new THREE.CylinderGeometry(2.5, 3, 7, 12);
+const body = new THREE.Mesh(bodyGeo, bodyMat);
+body.position.y = 6;
+body.castShadow = true;
+body.receiveShadow = true;
+giraffe.add(body);
+
+// Spots on body (simple spheres randomly placed)
+const spots = new THREE.Group();
+for(let i=0; i<40; i++) {
+    const spotGeo = new THREE.IcosahedronGeometry(0.3, 0);
+    const spot = new THREE.Mesh(spotGeo, spotsMat);
+    // Create elongated spots
+    spot.scale.set(1, 1.6, 1);
+    spot.position.set((Math.random()-0.5)*4, 6 + (Math.random()-0.5)*5, (Math.random()-0.5)*3.5);
+    spots.add(spot);
+}
+giraffe.add(spots);
+
+// Neck
+const neckGeo = new THREE.CylinderGeometry(0.6, 1.1, 6, 6);
+const neck = new THREE.Mesh(neckGeo, bodyMat);
+neck.position.set(0, 10, 1.5);
+neck.rotation.x = -0.3;
+neck.castShadow = true;
+neck.receiveShadow = true;
+giraffe.add(neck);
+
+// Head
+const headGeo = new THREE.SphereGeometry(1.5, 16, 16);
+const head = new THREE.Mesh(headGeo, bodyMat);
+head.position.set(0, 13, 2.6);
+head.castShadow = true;
+head.receiveShadow = true;
+giraffe.add(head);
+
+// Eyes
+const eyeGeo = new THREE.SphereGeometry(0.2, 8, 8);
+const eyeMat = new THREE.MeshStandardMaterial({color: 0x222222});
+const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+leftEye.position.set(0.5, 13.5, 3.3);
+leftEye.castShadow = true;
+giraffe.add(leftEye);
+const rightEye = leftEye.clone();
+rightEye.position.x = -0.5;
+rightEye.castShadow = true;
+giraffe.add(rightEye);
+
+// Ears
+const earGeo = new THREE.ConeGeometry(0.3, 0.8, 3);
+const earLeft = new THREE.Mesh(earGeo, bodyMat);
+earLeft.position.set(0.6, 14, 2.2);
+earLeft.rotation.z = 0.3;
+giraffe.add(earLeft);
+const earRight = earLeft.clone();
+earRight.position.x = -0.6;
+giraffe.add(earRight);
+
+// Horns (Ossicones)
+const hornGeo = new THREE.CylinderGeometry(0.15, 0.15, 1, 5);
+const hornLeft = new THREE.Mesh(hornGeo, spotsMat);
+hornLeft.position.set(0.4, 14.3, 2.5);
+hornLeft.castShadow = true;
+giraffe.add(hornLeft);
+const hornRight = hornLeft.clone();
+hornRight.position.x = -0.4;
+hornRight.castShadow = true;
+giraffe.add(hornRight);
+
+// Legs
+const legGeo = new THREE.CylinderGeometry(0.5, 0.7, 6, 6);
+function createLeg(x, z) {
+    const leg = new THREE.Mesh(legGeo, bodyMat);
+    leg.position.set(x, 3, z);
+    leg.castShadow = true;
+    return leg;
+}
+const frontLeftLeg = createLeg(1.2, 1.2);
+giraffe.add(frontLeftLeg);
+const frontRightLeg = createLeg(-1.2, 1.2);
+giraffe.add(frontRightLeg);
+const backLeftLeg = createLeg(1.2, -1.2);
+giraffe.add(backLeftLeg);
+const backRightLeg = createLeg(-1.2, -1.2);
+giraffe.add(backRightLeg);
+
+// Add knees to legs (lower segments) for bending
+function createKnee() {
+    const kneeGeo = new THREE.CylinderGeometry(0.35, 0.5, 3, 6);
+    const knee = new THREE.Mesh(kneeGeo, bodyMat);
+    knee.castShadow = true;
+    return knee;
+}
+
+// Knees for front-left leg
+const frontLeftKnee = createKnee();
+frontLeftKnee.position.set(0, -2.5, 0);
+frontLeftLeg.add(frontLeftKnee);
+
+// Knees for front-right leg
+const frontRightKnee = createKnee();
+frontRightKnee.position.set(0, -2.5, 0);
+frontRightLeg.add(frontRightKnee);
+
+// Knees for back-left leg
+const backLeftKnee = createKnee();
+backLeftKnee.position.set(0, -2.5, 0);
+backLeftLeg.add(backLeftKnee);
+
+// Knees for back-right leg
+const backRightKnee = createKnee();
+backRightKnee.position.set(0, -2.5, 0);
+backRightLeg.add(backRightKnee);
+
+// Tail
+const tailGeo = new THREE.CylinderGeometry(0.15, 0.2, 4, 6);
+const tail = new THREE.Mesh(tailGeo, bodyMat);
+tail.position.set(0, 5.5, -2.7);
+tail.rotation.x = Math.PI / 4;
+tail.castShadow = true;
+giraffe.add(tail);
+
+// Animation variables
+const walkCycleDuration = 2000; // ms
+let clock = new THREE.Clock();
+
+// Animate walking by moving legs and knees
+function animate() {
+    requestAnimationFrame(animate);
+    const time = clock.getElapsedTime() * 1000;
+    const phase = (time % walkCycleDuration) / walkCycleDuration;
+    
+    // Front Left and Back Right legs move together
+    frontLeftLeg.rotation.x = Math.sin(phase * 2 * Math.PI) * 0.5;
+    frontLeftKnee.rotation.x = Math.max(0, -Math.sin(phase * 2 * Math.PI)) * 1.2;
+    backRightLeg.rotation.x = Math.sin(phase * 2 * Math.PI) * 0.5;
+    backRightKnee.rotation.x = Math.max(0, -Math.sin(phase * 2 * Math.PI)) * 1.2;
+    
+    // Front Right and Back Left legs move opposite
+    frontRightLeg.rotation.x = Math.sin((phase + 0.5) * 2 * Math.PI) * 0.5;
+    frontRightKnee.rotation.x = Math.max(0, -Math.sin((phase + 0.5) * 2 * Math.PI)) * 1.2;
+    backLeftLeg.rotation.x = Math.sin((phase + 0.5) * 2 * Math.PI) * 0.5;
+    backLeftKnee.rotation.x = Math.max(0, -Math.sin((phase + 0.5) * 2 * Math.PI)) * 1.2;
+
+    // Slight head and neck sway
+    neck.rotation.x = -0.3 + Math.sin(phase * 2 * Math.PI) * 0.05;
+    head.rotation.z = Math.sin(phase * 2 * Math.PI) * 0.07;
+
+    // Move giraffe forward smoothly
+    giraffe.position.z -= 0.02;
+    if (giraffe.position.z < -20) {
+        giraffe.position.z = 20;
+    }
+
+    renderer.render(scene, camera);
+}
+
+animate();
+
+// Responsive canvas
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth/window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,681 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Walking Giraffe (Three.js, no build)</title>
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #a9d7ff; }
+    canvas { display: block; }
+    .hud {
+      position: absolute; left: 12px; top: 12px;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+      color: rgba(0,0,0,.65);
+      font-size: 13px; line-height: 1.35;
+      background: rgba(255,255,255,.55);
+      border: 1px solid rgba(0,0,0,.08);
+      padding: 10px 12px;
+      border-radius: 10px;
+      max-width: 340px;
+      backdrop-filter: blur(6px);
+    }
+    .hud b { color: rgba(0,0,0,.78); }
+    .hint { opacity: .8; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <b>Walking giraffe</b><br/>
+    Realistic-ish procedural model + IK + walk cycle.<br/>
+    <span class="hint">Tip: open in a browser (no server). Drag to orbit.</span>
+  </div>
+
+  <!-- Import maps allow direct browser loading (no build step). -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.1/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.1/examples/jsm/"
+    }
+  }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // ---------- Renderer / Scene ----------
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+
+    // Sky / fog
+    scene.background = new THREE.Color(0xa9d7ff);
+    scene.fog = new THREE.Fog(0xa9d7ff, 30, 160);
+
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.05, 500);
+    camera.position.set(6, 5.5, 14);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, 1.6, 0);
+
+    // ---------- Lights ----------
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x3a4a64, 0.55);
+    scene.add(hemi);
+
+    const dir = new THREE.DirectionalLight(0xffffff, 1.1);
+    dir.position.set(12, 18, 10);
+    dir.castShadow = false;
+    scene.add(dir);
+
+    const rim = new THREE.DirectionalLight(0xffffff, 0.35);
+    rim.position.set(-12, 10, -10);
+    scene.add(rim);
+
+    // ---------- Ground ----------
+    const groundGeo = new THREE.PlaneGeometry(200, 200, 1, 1);
+    const groundMat = new THREE.MeshStandardMaterial({
+      color: 0x8fd39b,
+      roughness: 1,
+      metalness: 0,
+    });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = 0;
+    scene.add(ground);
+
+    const grid = new THREE.GridHelper(200, 80, 0x2f6b2f, 0x2f6b2f);
+    grid.position.y = 0.002;
+    grid.material.opacity = 0.12;
+    grid.material.transparent = true;
+    scene.add(grid);
+
+    // ---------- Helpers ----------
+    function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
+
+    // Analytic 2-bone IK (planar).
+    function solveTwoBoneIK(rootPos, targetPos, polePos, l1, l2) {
+      // Returns angles in a coordinate system built from root->target.
+      // We'll compute in 3D by constructing a plane using pole.
+      const dir = new THREE.Vector3().subVectors(targetPos, rootPos);
+      const dist = dir.length();
+      const D = clamp((dist*dist - l1*l1 - l2*l2) / (2*l1*l2), -1, 1);
+      const angle2 = Math.acos(D); // knee/elbow
+
+      const angle1 = Math.atan2(dir.y, Math.sqrt(dir.x*dir.x + dir.z*dir.z));
+
+      // Build plane basis
+      const zAxis = dir.clone().normalize();
+      const poleDir = new THREE.Vector3().subVectors(polePos, rootPos);
+      // Make pole orthogonal to zAxis
+      poleDir.sub(zAxis.clone().multiplyScalar(poleDir.dot(zAxis)));
+      poleDir.normalize();
+      const xAxis = new THREE.Vector3().crossVectors(poleDir, zAxis).normalize();
+      const yAxis = new THREE.Vector3().crossVectors(zAxis, xAxis).normalize();
+
+      // In this basis, target lies on XZ plane-ish; compute using 2D.
+      const targetLocal = targetPos.clone().sub(rootPos);
+      const tx = targetLocal.dot(xAxis);
+      const ty = targetLocal.dot(yAxis);
+      // 2D distance in plane
+      const tPlane = Math.sqrt(tx*tx + ty*ty);
+
+      const cosA = clamp((l1*l1 + tPlane*tPlane - l2*l2) / (2*l1*tPlane), -1, 1);
+      const a = Math.acos(cosA);
+      // direction to target in plane
+      const dirAngle = Math.atan2(ty, tx);
+      // angle between root->bone1 and dir to target
+      const rootToBoneAngle = dirAngle - a;
+
+      return { rootToBoneAngle, angle2, basis: { xAxis, yAxis, zAxis }, dist, tPlane };
+    }
+
+    // ---------- Procedural Materials ----------
+    function makeGiraffeSkinMaterial() {
+      // Subtle procedural patching using a canvas texture.
+      const size = 512;
+      const c = document.createElement('canvas');
+      c.width = c.height = size;
+      const ctx = c.getContext('2d');
+
+      // Base wash
+      const base = ctx.createLinearGradient(0, 0, size, size);
+      base.addColorStop(0, '#f2d29a');
+      base.addColorStop(1, '#ddb36f');
+      ctx.fillStyle = base;
+      ctx.fillRect(0, 0, size, size);
+
+      // Spots
+      function rand(a, b) { return a + Math.random() * (b - a); }
+
+      for (let i = 0; i < 420; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        const r = rand(14, 38);
+        const skew = rand(0.65, 1.45);
+
+        const grad = ctx.createRadialGradient(x, y, r * 0.1, x, y, r);
+        grad.addColorStop(0, 'rgba(78,41,0,0.06)');
+        grad.addColorStop(0.25, 'rgba(92,52,0,0.12)');
+        grad.addColorStop(1, 'rgba(60,28,0,0.35)');
+
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rand(-0.8, 0.8));
+        ctx.scale(skew, 1);
+
+        ctx.beginPath();
+        const points = 8;
+        for (let k = 0; k < points; k++) {
+          const ang = (k / points) * Math.PI * 2;
+          const rad = r * rand(0.55, 1.0) * (k % 2 === 0 ? 1.0 : 0.85);
+          ctx.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+        }
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(60,30,0,0.18)';
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // Dark stripes near neck/legs
+      ctx.globalAlpha = 0.18;
+      ctx.strokeStyle = 'rgba(70,35,0,1)';
+      ctx.lineWidth = 8;
+      for (let i = 0; i < 10; i++) {
+        ctx.beginPath();
+        ctx.moveTo(rand(0, size), rand(0, size));
+        ctx.quadraticCurveTo(rand(0, size), rand(0, size), rand(0, size), rand(0, size));
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(1, 1);
+      tex.anisotropy = 8;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return new THREE.MeshStandardMaterial({
+        map: tex,
+        roughness: 0.9,
+        metalness: 0.0,
+        skinning: false,
+      });
+    }
+
+    function makeHairMaterial() {
+      const size = 256;
+      const c = document.createElement('canvas');
+      c.width = c.height = size;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#3b230f';
+      ctx.fillRect(0, 0, size, size);
+      // speckle
+      for (let i = 0; i < 24000; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        const a = Math.random() * 0.22;
+        ctx.fillStyle = `rgba(255,210,140,${a})`;
+        ctx.fillRect(x, y, 1, 1);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 2);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return new THREE.MeshStandardMaterial({
+        map: tex,
+        roughness: 0.95,
+        metalness: 0,
+        transparent: true,
+        opacity: 0.95
+      });
+    }
+
+    const skinMat = makeGiraffeSkinMaterial();
+    const hairMat = makeHairMaterial();
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.2, metalness: 0.0, emissive: 0x0 });
+    const hornMat = new THREE.MeshStandardMaterial({ color: 0x7a5a39, roughness: 0.8, metalness: 0 });
+
+    // ---------- Giraffe Model ----------
+    const giraffe = new THREE.Group();
+    scene.add(giraffe);
+    giraffe.position.set(0, 0.1, 0);
+
+    // Body dimensions
+    const bodyRadius = 0.75;
+
+    // Torso
+    const torso = new THREE.Group();
+    giraffe.add(torso);
+
+    const torsoMesh = new THREE.Mesh(
+      new THREE.CapsuleGeometry(bodyRadius * 1.05, bodyRadius * 1.15, 14, 22),
+      skinMat
+    );
+    torsoMesh.rotation.z = Math.PI / 2;
+    torsoMesh.castShadow = false;
+    torsoMesh.receiveShadow = false;
+    torso.add(torsoMesh);
+
+    // Slight belly bulge
+    const belly = new THREE.Mesh(
+      new THREE.SphereGeometry(bodyRadius * 0.62, 18, 18),
+      skinMat
+    );
+    belly.position.set(0, -0.08, -0.35);
+    belly.scale.set(1.15, 0.85, 1.0);
+    torso.add(belly);
+
+    // Neck (two segments for bending)
+    const neck = new THREE.Group();
+    neck.position.set(0.0, 1.55, -0.1);
+    torso.add(neck);
+
+    const neckBase = new THREE.Group();
+    neck.add(neckBase);
+
+    const neck1 = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.23, 0.30, 1.35, 16, 22),
+      skinMat
+    );
+    neck1.position.set(0, 0.65, 0);
+    neck1.rotation.x = Math.PI / 2;
+    // Cylinder is along Y by default; our cylinder rotation is to align with look.
+    // We'll correct by removing rotation below.
+    neck1.rotation.x = 0;
+    neckBase.add(neck1);
+
+    const neck2 = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.24, 1.20, 16, 22),
+      skinMat
+    );
+    neck2.position.set(0, 1.28, 0);
+    neck2.rotation.x = 0;
+    neckBase.add(new THREE.Group());
+
+    const neckSegment2 = new THREE.Group();
+    neckSegment2.position.set(0, 1.25, 0);
+    neckBase.add(neckSegment2);
+    neckSegment2.add(neck2);
+
+    // Ossicones
+    const head = new THREE.Group();
+    head.position.set(0, 1.25 + 1.02, 0);
+    neckSegment2.add(head);
+
+    const headMesh = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.18, 0.60, 10, 18),
+      skinMat
+    );
+    headMesh.rotation.z = Math.PI / 2;
+    headMesh.position.set(0.0, 0.0, 0.3);
+    head.add(headMesh);
+
+    const muzzle = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.11, 0.30, 8, 14),
+      skinMat
+    );
+    muzzle.position.set(0.02, 0.0, 0.62);
+    muzzle.scale.set(1.15, 0.9, 1);
+    head.add(muzzle);
+
+    const ear = new THREE.Mesh(
+      new THREE.ConeGeometry(0.06, 0.16, 10),
+      hairMat
+    );
+    ear.position.set(-0.16, 0.12, 0.2);
+    ear.rotation.x = Math.PI / 2.4;
+    head.add(ear);
+
+    const oss1 = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.08, 0.22, 10), hornMat);
+    oss1.position.set(-0.10, 0.22, 0.52);
+    oss1.rotation.x = Math.PI / 10;
+    head.add(oss1);
+
+    const oss2 = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.07, 0.20, 10), hornMat);
+    oss2.position.set(0.10, 0.22, 0.52);
+    oss2.rotation.x = -Math.PI / 10;
+    head.add(oss2);
+
+    const eyeWhite = new THREE.Mesh(
+      new THREE.SphereGeometry(0.035, 12, 12),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, metalness: 0.0 })
+    );
+    eyeWhite.position.set(-0.035, 0.08, 0.52);
+    head.add(eyeWhite);
+
+    const eye = new THREE.Mesh(
+      new THREE.SphereGeometry(0.018, 10, 10),
+      eyeMat
+    );
+    eye.position.set(-0.03, 0.08, 0.532);
+    head.add(eye);
+
+    const nostril = new THREE.Mesh(
+      new THREE.SphereGeometry(0.0075, 10, 10),
+      new THREE.MeshStandardMaterial({ color: 0x140d08, roughness: 0.9 })
+    );
+    nostril.position.set(0.05, -0.01, 0.64);
+    head.add(nostril);
+
+    // Tail
+    const tailGroup = new THREE.Group();
+    tailGroup.position.set(0.0, 1.05, -0.9);
+    torso.add(tailGroup);
+
+    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.02, 0.9, 10), hairMat);
+    tail.position.set(0, -0.35, 0);
+    tailGroup.add(tail);
+
+    const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 12), hairMat);
+    tuft.position.set(0, -0.82, 0.02);
+    tailGroup.add(tuft);
+
+    // Legs: front/back groups with 2-bone IK (upper+lower) and foot.
+    const legs = [];
+
+    function createLeg(sideSign, frontSign, hipY) {
+      const leg = new THREE.Group();
+      leg.position.set(sideSign * 0.55, hipY, frontSign * 0.35);
+      torso.add(leg);
+
+      // Hip pivot
+      const hip = new THREE.Group();
+      leg.add(hip);
+
+      const upperLen = 1.0;
+      const lowerLen = 1.05;
+
+      const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, upperLen, 12), skinMat);
+      upper.position.y = -upperLen / 2;
+      hip.add(upper);
+
+      const knee = new THREE.Group();
+      knee.position.y = -upperLen;
+      hip.add(knee);
+
+      const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, lowerLen, 12), skinMat);
+      lower.position.y = -lowerLen / 2;
+      knee.add(lower);
+
+      const ankle = new THREE.Group();
+      ankle.position.y = -lowerLen;
+      knee.add(ankle);
+
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.12, 0.20, 10), new THREE.MeshStandardMaterial({
+        color: 0x5a3a23, roughness: 0.95, metalness: 0.0
+      }));
+      foot.position.y = -0.12;
+      ankle.add(foot);
+
+      const toe = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 10), new THREE.MeshStandardMaterial({
+        color: 0x3b240f, roughness: 0.95, metalness: 0.0
+      }));
+      toe.position.y = -0.20;
+      toe.position.z = 0.04;
+      ankle.add(toe);
+
+      const pole = new THREE.Vector3();
+
+      // Rest target relative to hip
+      const restX = sideSign * 0.0;
+      const restZ = frontSign * 0.15;
+
+      return {
+        group: leg,
+        hip,
+        upper,
+        knee,
+        ankle,
+        upperLen,
+        lowerLen,
+        sideSign,
+        frontSign,
+        baseHipWorld: null,
+        restPosLocal: new THREE.Vector3(restX, -(hipY*0.0) - 1.15, restZ),
+        // animated endpoints
+        targetLocal: new THREE.Vector3(0, -2.05, restZ),
+        footWorld: new THREE.Vector3(),
+        poleLocal: new THREE.Vector3(sideSign * 0.25, -1.0, restZ),
+      };
+    }
+
+    const hipBaseY = 1.05;
+    legs.push(createLeg(-1,  1, hipBaseY)); // left front
+    legs.push(createLeg( 1,  1, hipBaseY)); // right front
+    legs.push(createLeg(-1, -1, hipBaseY)); // left back
+    legs.push(createLeg( 1, -1, hipBaseY)); // right back
+
+    // Scale and positioning corrections
+    // make legs hang more naturally
+    legs.forEach(l => {
+      l.group.position.y = 0;
+    });
+
+    // Add a bit of neck/hair around base
+    const mane = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.09, 10, 18), hairMat);
+    mane.rotation.x = Math.PI / 2;
+    mane.position.set(0, 1.55, 0);
+    torso.add(mane);
+
+    // ---------- Animation (walk cycle) ----------
+    const clock = new THREE.Clock();
+
+    function makeFootPath(t, stepPhase, strideLen, stepHeight) {
+      // t in seconds
+      // stepPhase: 0..1 offset for each leg
+      const p = (t * 1.35 + stepPhase) % 1;
+      // Use gait: foot moves forward during swing, backward during stance
+      // We'll map p to a curve where first half is stance, second is swing.
+      const swing = p > 0.5;
+      let u = swing ? (p - 0.5) / 0.5 : p / 0.5; // 0..1 within phase
+      // stance: keep on ground, slight roll
+      if (!swing) {
+        const x = THREE.MathUtils.lerp(strideLen * 0.5, -strideLen * 0.5, u);
+        const y = 0;
+        const z = 0;
+        return { x, y, z, p, swing: false };
+      }
+      // swing: move forward with arc
+      const x = THREE.MathUtils.lerp(-strideLen * 0.5, strideLen * 0.5, u);
+      const y = Math.sin(u * Math.PI) * stepHeight;
+      const z = 0;
+      return { x, y, z, p, swing: true };
+    }
+
+    const scratch = {
+      worldUp: new THREE.Vector3(0, 1, 0),
+      poleOffset: new THREE.Vector3(),
+      target: new THREE.Vector3(),
+      pole: new THREE.Vector3(),
+      root: new THREE.Vector3(),
+    };
+
+    function setLegIK(leg, targetLocal) {
+      // leg.hip is local to hip group at leg.position.
+      // We'll use hip world/root.
+      leg.hip.getWorldPosition(scratch.root);
+      // Convert local target (in torso space) to world
+      // targetLocal is in leg group space? We'll treat as in leg group local.
+      const targetWorld = leg.group.localToWorld(targetLocal.clone());
+
+      // Pole in front/back to define bending direction
+      const poleLocal = leg.poleLocal.clone();
+      poleLocal.x += leg.sideSign * 0.0;
+      poleLocal.z += leg.frontSign * 0.0;
+      const poleWorld = leg.group.localToWorld(poleLocal);
+
+      const l1 = leg.upperLen;
+      const l2 = leg.lowerLen;
+
+      const zAxis = new THREE.Vector3().subVectors(targetWorld, scratch.root);
+      const dist = zAxis.length();
+      if (dist < 1e-4) return;
+
+      // Create a planar solve in a basis for simplicity by orienting the upper bone direction.
+      // We'll compute angles via law of cosines in the plane defined by root->target and pole.
+      // Then apply rotations.
+      // Determine root->target vector and basis
+      const dir = targetWorld.clone().sub(scratch.root);
+      const z = dir.clone().normalize();
+
+      const poleDir = poleWorld.clone().sub(scratch.root);
+      poleDir.sub(z.clone().multiplyScalar(poleDir.dot(z)));
+      if (poleDir.lengthSq() < 1e-6) poleDir.set(1,0,0);
+      poleDir.normalize();
+      const x = new THREE.Vector3().crossVectors(poleDir, z).normalize();
+      const y = new THREE.Vector3().crossVectors(z, x).normalize();
+
+      const targetLocalPlane = new THREE.Vector3(
+        dir.dot(x),
+        dir.dot(y),
+        dir.dot(z)
+      );
+      const tPlane = Math.sqrt(targetLocalPlane.x*targetLocalPlane.x + targetLocalPlane.y*targetLocalPlane.y);
+      const tAng = Math.atan2(targetLocalPlane.y, targetLocalPlane.x);
+
+      const D = clamp((dist*dist - l1*l1 - l2*l2) / (2*l1*l2), -1, 1);
+      const angle2 = Math.acos(D); // elbow
+      const cosA = clamp((l1*l1 + tPlane*tPlane - l2*l2) / (2*l1*tPlane), -1, 1);
+      const a = Math.acos(cosA);
+      const rootToBoneAngle = tAng - a;
+
+      // Now apply rotations by setting hip orientation to face along z with bend in x/y.
+      // We'll orient hip so its local -Y points toward knee, then rotate within plane.
+
+      // For easier control, we'll build desired direction vectors in world:
+      // bone1 direction in plane from root, length l1
+      const dir2d = new THREE.Vector3(
+        Math.cos(rootToBoneAngle) * x.x + Math.sin(rootToBoneAngle) * y.x,
+        Math.cos(rootToBoneAngle) * x.y + Math.sin(rootToBoneAngle) * y.y,
+        Math.cos(rootToBoneAngle) * x.z + Math.sin(rootToBoneAngle) * y.z
+      ).normalize();
+
+      // desired knee position
+      const kneeWorld = scratch.root.clone().add(dir2d.clone().multiplyScalar(l1));
+
+      // knee bend such that knee->target distance is l2
+      const dirK = targetWorld.clone().sub(kneeWorld);
+      const dirKNorm = dirK.clone().normalize();
+
+      // Set hip rotation to point bone1 direction.
+      // We'll assume upper bone cylinder is centered along -Y in hip local.
+      // Align hip local -Y to dir2d.
+      const from = new THREE.Vector3(0, -1, 0).applyQuaternion(leg.hip.quaternion);
+      // But we want to compute quaternion in world: rotate (0,-1,0) to dir2d.
+      const q1 = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,-1,0), dir2d);
+
+      // Apply to hip, but keep its position.
+      // Convert world rotation to local by composing with parent transforms.
+      const parent = leg.hip.parent;
+      const invParentQuat = new THREE.Quaternion();
+      parent.getWorldQuaternion(invParentQuat);
+      invParentQuat.invert();
+      leg.hip.quaternion.copy(invParentQuat.multiply(q1));
+
+      // Now set knee local rotation to bend such that lower points to target.
+      // Lower bone cylinder is centered along -Y in knee local.
+      const lowerDir = dirKNorm; // world
+      const q2 = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,-1,0), lowerDir);
+
+      const parent2 = leg.knee.parent; // hip
+      const invParent2 = new THREE.Quaternion();
+      parent2.getWorldQuaternion(invParent2);
+      invParent2.invert();
+      leg.knee.quaternion.copy(invParent2.multiply(q2));
+
+      // small twist from gait
+      leg.knee.rotation.z += leg.frontSign * 0.02;
+    }
+
+    // Gait phase offsets
+    const phase = [0.0, 0.5, 0.5, 0.0]; // left front, right front, left back, right back
+
+    function animate() {
+      const t = clock.getElapsedTime();
+
+      // Body sway
+      const speed = 1.0;
+      const walk = t * speed;
+      const sway = Math.sin(walk * 2.0) * 0.08;
+      torso.rotation.y = sway * 0.35;
+      torso.rotation.x = Math.sin(walk * 2.0 + 0.6) * 0.03;
+
+      // Step height and stride
+      const strideLen = 0.65;
+      const stepHeight = 0.42;
+
+      // Neck motion
+      const neckSwing = Math.sin(walk * 2.0) * 0.08;
+      neck.rotation.y = neckSwing * 0.6;
+      neck.rotation.x = -0.22 + Math.sin(walk * 2.0 + 0.9) * 0.06;
+      neckBase.rotation.z = Math.sin(walk * 2.0 + 1.2) * 0.05;
+      neckSegment2.rotation.x = Math.sin(walk * 2.0 + 0.4) * 0.06;
+
+      // Head look slightly ahead
+      head.rotation.y = Math.sin(walk * 2.0 + 0.2) * 0.05;
+      head.rotation.x = Math.sin(walk * 2.0 + 0.5) * 0.03;
+
+      // Tail swish
+      tailGroup.rotation.y = Math.sin(walk * 2.0 + 2.3) * 0.18;
+      tailGroup.rotation.x = Math.sin(walk * 2.0 + 1.5) * 0.06;
+
+      // Legs targets in leg local space
+      // We anchor the leg hip height and apply forward/back movement on local z.
+      legs.forEach((leg, i) => {
+        const p = makeFootPath(t, phase[i], strideLen, stepHeight);
+
+        // Make target relative to hip:
+        // hip origin at leg group local; we want foot roughly under body.
+        // p.x corresponds to forward/back along body local z; p.y lift.
+        // We'll map to (x axis) slightly lateral for realism.
+        const lateral = 0.08 * Math.sin((t * 1.35) + i);
+
+        const yBase = -2.05; // leg length down
+        leg.targetLocal.set(
+          lateral * leg.sideSign,
+          yBase + (-p.y),
+          p.x * leg.frontSign * 0.9
+        );
+
+        // Slight forward/back lift compression at stance
+        if (!p.swing) {
+          leg.targetLocal.y += 0.02;
+        }
+
+        setLegIK(leg, leg.targetLocal);
+
+        // Foot on ground: rotate ankle for roll
+        const roll = p.swing ? (Math.sin(t*10 + i)*0.2) : (0.05 + 0.06 * (1 - Math.abs(p.x/strideLen)));
+        leg.ankle.rotation.x = -roll;
+      });
+
+      // Move giraffe slightly forward
+      giraffe.position.z = -t * 0.65;
+
+      // Subtle breathing
+      torso.position.y = 0.05 + Math.sin(walk*1.6) * 0.025;
+
+      renderer.render(scene, camera);
+      requestAnimationFrame(animate);
+    }
+
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>

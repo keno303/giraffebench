@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#d9e8d8">
+<title>GIRAFFA — a walk in the savanna</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600&display=swap');
+:root{--ink:#283a30;--muted:#718074;--paper:#f7f5ed;--line:rgba(40,58,48,.16);--ochre:#bb7540}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#dfe9da;color:var(--ink);font-family:'DM Sans',sans-serif}#world{position:fixed;inset:0}canvas{display:block;width:100%;height:100%;outline:none}
+.ui{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:clamp(20px,4vw,54px)}.top{display:flex;align-items:flex-start;justify-content:space-between}.brand{pointer-events:auto}.eyebrow,.mono{font-family:'DM Mono',monospace;text-transform:uppercase;letter-spacing:.13em;font-size:10px}.eyebrow{color:#687b67;display:flex;align-items:center;gap:10px}.eyebrow:before{content:'';width:22px;height:1px;background:#8a9c7f}.brand h1{font-family:'Playfair Display',serif;font-weight:500;font-size:clamp(35px,5vw,62px);line-height:.95;letter-spacing:-.045em;margin:12px 0 8px}.subtitle{font-size:13px;color:#637468;letter-spacing:.015em}.badge{pointer-events:auto;border:1px solid rgba(40,58,48,.22);border-radius:100px;padding:10px 14px;background:rgba(247,245,237,.55);backdrop-filter:blur(12px);color:#526453;display:flex;align-items:center;gap:9px}.live{width:7px;height:7px;border-radius:50%;background:#8eaa66;box-shadow:0 0 0 3px rgba(142,170,102,.2)}.bottom{display:flex;align-items:flex-end;justify-content:space-between;gap:18px}.caption{pointer-events:auto}.caption .mono{color:#788577;font-size:9px}.caption p{margin:8px 0 0;font-family:'Playfair Display',serif;font-size:19px;color:#38483b}.controls{pointer-events:auto;display:flex;align-items:center;gap:7px;padding:7px;border:1px solid rgba(40,58,48,.18);background:rgba(247,245,237,.72);backdrop-filter:blur(16px);border-radius:15px;box-shadow:0 9px 30px #3143310c}.control{font:500 12px 'DM Sans',sans-serif;color:#465548;background:transparent;border:0;border-radius:10px;padding:10px 13px;cursor:pointer;display:flex;align-items:center;gap:8px;transition:background .2s,color .2s}.control:hover{background:#e9e9dc}.control.primary{background:#34483a;color:#f8f5eb}.control.primary:hover{background:#25382b}.control svg{width:14px;height:14px;fill:currentColor}.divider{width:1px;height:24px;background:var(--line);margin:0 3px}.speed{display:flex;align-items:center;gap:8px;padding:0 9px;color:#687568}.speed input{accent-color:#53664d;width:78px;cursor:pointer}.speed output{font:10px 'DM Mono',monospace;min-width:27px}.hint{position:absolute;bottom:100px;left:50%;transform:translateX(-50%);font:9px 'DM Mono',monospace;letter-spacing:.09em;color:#617263;background:rgba(246,245,235,.48);padding:8px 12px;border-radius:99px;backdrop-filter:blur(8px);white-space:nowrap;transition:opacity .5s}.credit{position:fixed;right:clamp(20px,4vw,54px);top:50%;writing-mode:vertical-rl;transform:translateY(-50%);font:9px 'DM Mono',monospace;letter-spacing:.16em;color:#81907d}.loading{position:fixed;inset:0;display:grid;place-items:center;background:#dfe9da;z-index:5;transition:opacity .6s}.loading.hide{opacity:0;pointer-events:none}.load-card{display:grid;justify-items:center;gap:14px;color:#50634f;font:10px 'DM Mono',monospace;letter-spacing:.14em}.spinner{width:25px;height:25px;border:1px solid #9aaa91;border-top-color:#435944;border-radius:50%;animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}.error{max-width:380px;text-align:center;line-height:1.7;padding:30px;color:#51634e}.error strong{display:block;margin-bottom:8px;font-family:'Playfair Display',serif;font-size:23px;font-weight:500}
+@media(max-width:650px){.ui{padding:22px}.badge{font-size:10px;padding:8px 10px}.bottom{align-items:flex-start;flex-direction:column-reverse}.controls{align-self:center}.caption{align-self:flex-start}.control{padding:10px}.speed{gap:5px;padding:0 4px}.speed input{width:55px}.credit{display:none}.hint{bottom:127px}.subtitle{font-size:12px}}
+</style>
+</head>
+<body>
+<div id="world"></div>
+<div class="loading" id="loading"><div class="load-card"><div class="spinner"></div><span>PREPARING THE SAVANNA</span></div></div>
+<div class="ui">
+ <header class="top">
+  <div class="brand"><div class="eyebrow">FIELD NOTES · 01 / SERENGETI</div><h1>Giraffa</h1><div class="subtitle">A quiet study in motion.</div></div>
+  <div class="badge"><i class="live"></i><span>OBSERVING · <span id="clock">00:00</span></span></div>
+ </header>
+ <div class="hint" id="hint">DRAG TO ORBIT &nbsp;·&nbsp; SCROLL TO ZOOM</div>
+ <div class="bottom">
+  <div class="caption"><div class="mono">GIRAFFA CAMELOPARDALIS &nbsp;—&nbsp; ADULT</div><p>Walking the golden hour.</p></div>
+  <div class="controls">
+   <button class="control primary" id="play" aria-label="Pause animation"><svg id="playIcon" viewBox="0 0 16 16"><path d="M5 3h2.5v10H5zm4 0h2.5v10H9z"/></svg><span id="playText">Pause</span></button>
+   <div class="divider"></div>
+   <label class="speed"><span class="mono" style="font-size:9px">PACE</span><input id="speed" type="range" min="0.45" max="1.6" step="0.05" value="1"><output id="speedVal">1.0×</output></label>
+   <div class="divider"></div>
+   <button class="control" id="reset" aria-label="Reset camera"><svg viewBox="0 0 16 16"><path d="M8 2a6 6 0 1 0 5.65 8h-2.1A4 4 0 1 1 11 5.17L9 7h5V2l-1.6 1.6A5.96 5.96 0 0 0 8 2z"/></svg><span>Reset view</span></button>
+  </div>
+ </div>
+</div>
+<div class="credit">A NATURAL HISTORY OF THE EVERYDAY</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+
+const host=document.querySelector('#world');
+const scene=new THREE.Scene();
+scene.background=new THREE.Color('#dce7d9');
+scene.fog=new THREE.FogExp2('#dce7d9',.022);
+const camera=new THREE.PerspectiveCamera(33,innerWidth/innerHeight,.1,100);camera.position.set(5.8,3.7,8.8);
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;host.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xf4f3df,0x6d7959,2.05));
+const sun=new THREE.DirectionalLight(0xffe2b3,3.1);sun.position.set(-4,8,5);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-9;sun.shadow.camera.right=9;sun.shadow.camera.top=9;sun.shadow.camera.bottom=-9;sun.shadow.bias=-.00025;sun.shadow.normalBias=.025;scene.add(sun);
+const fill=new THREE.DirectionalLight(0xdbe8ff,.75);fill.position.set(4,5,-6);scene.add(fill);
+const mat=(color,roughness=.85)=>new THREE.MeshStandardMaterial({color,roughness});
+const coat=mat('#d49a53'), coatLight=mat('#e2b56f'), spotMat=mat('#75432d'), spotLight=mat('#815037'), maneMat=mat('#543b2d'), hoofMat=mat('#423b30'), hoofTop=mat('#76513a'), cream=mat('#eee2c3'), black=mat('#211e1a',.35);
+const giraffe=new THREE.Group();scene.add(giraffe);giraffe.position.set(0,1.46,0);
+const torso=new THREE.Group();giraffe.add(torso);
+function mesh(geo,material,parent,pos=[0,0,0],scale){const m=new THREE.Mesh(geo,material);m.position.set(...pos);if(scale)m.scale.set(...scale);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m}
+const ell=(x,y,z,sx,sy,sz,material,parent=torso)=>mesh(new THREE.SphereGeometry(1,28,20),material,parent,[x,y,z],[sx,sy,sz]);
+// Long, softly rounded barrel and shoulder contours.
+ell(0,0,0,1.13,.61,.48,coat);
+ell(.65,.06,0,.48,.53,.43,coat);
+ell(-.82,.1,0,.42,.48,.43,coat);
+ell(0,-.35,0,.78,.26,.39,coatLight);
+// Surface-conforming polygonal patches on the barrel. Coordinates follow the ellipsoid, not flat stickers.
+function bodyPatch(u,theta,du,dth,seed,material){const n=9,verts=[],indices=[];const jitter=[];for(let i=0;i<n;i++)jitter.push(.82+.25*Math.sin(seed*17+i*7.31));
+ function point(a,b){const uu=THREE.MathUtils.clamp(u+a,-.96,.96);const ring=Math.sqrt(1-uu*uu);const ang=theta+b;return [(1.13*uu),.012+.615*ring*Math.cos(ang),.485*ring*Math.sin(ang)];}
+ verts.push(...point(0,0));for(let i=0;i<n;i++){const a=i*2*Math.PI/n,r=jitter[i];verts.push(...point(Math.cos(a)*du*r,Math.sin(a)*dth*r));}
+ for(let i=0;i<n;i++)indices.push(0,i+1,(i+1)%n+1);const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.setIndex(indices);g.computeVertexNormals();const mm=material.clone();mm.side=THREE.DoubleSide;mesh(g,mm,torso,[0,0,0]);}
+let seed=4;for(let x=-.84;x<=.86;x+=.24){for(let a=0;a<Math.PI*2;a+=.68){seed++;if(Math.sin(seed*41)>0.82)continue;const du=.073+((seed*13)%7)*.004,dth=.16+((seed*9)%8)*.009;bodyPatch(x+Math.sin(seed)*.045,a+Math.cos(seed)*.06,du,dth,seed,seed%5===0?spotLight:spotMat)}}
+// Tail with a flexible brush tip.
+const tail=new THREE.Group();tail.position.set(-1.0,.12,0);torso.add(tail);
+const tailCurve=new THREE.CatmullRomCurve3([new THREE.Vector3(0,0,0),new THREE.Vector3(-.17,-.28,0),new THREE.Vector3(-.19,-.58,.02),new THREE.Vector3(-.08,-.76,.04)]);
+mesh(new THREE.TubeGeometry(tailCurve,16,.055,8,false),coat,tail);
+ell(-.08,-.77,.04,.105,.21,.1,maneMat,tail).rotation.z=-.3;
+// Neck: tapered, graceful, and spotted all the way up.
+const neck=new THREE.Group();neck.position.set(.56,.12,0);torso.add(neck);
+const neckProfile=[new THREE.Vector2(.36,0),new THREE.Vector2(.39,.13),new THREE.Vector2(.335,.5),new THREE.Vector2(.285,1.05),new THREE.Vector2(.245,1.65),new THREE.Vector2(.255,2.17),new THREE.Vector2(.3,2.35)];
+mesh(new THREE.LatheGeometry(neckProfile,32),coat,neck,[0,0,0]);
+function neckRadius(y){for(let i=1;i<neckProfile.length;i++){if(y<=neckProfile[i].y){const p=neckProfile[i-1],q=neckProfile[i],t=(y-p.y)/(q.y-p.y);return p.x+(q.x-p.x)*t}}return .27}
+function neckPatch(y,theta,h,w,sd,material){const n=8,vertices=[],idx=[];const radius=neckRadius(y)+.008;vertices.push(Math.sin(theta)*radius,y,Math.cos(theta)*radius);for(let i=0;i<n;i++){const a=2*Math.PI*i/n,yy=y+Math.cos(a)*h*(.85+.2*Math.sin(sd+i*3.8)),ang=theta+Math.sin(a)*w*(.85+.2*Math.cos(sd+i));const r=neckRadius(yy)+.008;vertices.push(Math.sin(ang)*r,yy,Math.cos(ang)*r)}for(let i=0;i<n;i++)idx.push(0,i+1,(i+1)%n+1);const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setIndex(idx);g.computeVertexNormals();const m=material.clone();m.side=THREE.DoubleSide;mesh(g,m,neck)}
+seed=11;for(let y=.27;y<2.2;y+=.24){for(let a=0;a<Math.PI*2;a+=.92){seed++;if(Math.sin(seed*8.2)>.92)continue;neckPatch(y+Math.sin(seed)*.045,a+Math.cos(seed)*.12,.105+((seed*7)%4)*.012,.38+((seed*5)%5)*.08,seed,seed%4===0?spotLight:spotMat)}}
+// Bristled dorsal mane, tracing the back of the neck.
+for(let i=0;i<17;i++){const y=.16+i*.133,r=neckRadius(y);const tuft=mesh(new THREE.ConeGeometry(.075,.16,7),maneMat,neck,[-r-.012,y,0]);tuft.rotation.z=-Math.PI/2;tuft.rotation.y=(i%2?-.15:.15)}
+// Head and expressive face.
+const head=new THREE.Group();head.position.set(.11,2.25,0);neck.add(head);
+ell(0,.12,0,.35,.39,.3,coat,head);
+ell(.25,-.055,0,.36,.235,.255,coatLight,head);
+ell(.48,-.12,0,.24,.18,.205,coat,head);
+// muzzle pads and nostrils on either side
+for(const side of [-1,1]){
+ ell(.47,-.045,side*.132,.14,.105,.085,coatLight,head);
+ const nostril=ell(.61,-.065,side*.137,.032,.024,.018,maneMat,head);nostril.rotation.z=-.25;
+ // Eye socket, warm ivory sclera, dark iris, and tiny catchlight.
+ ell(.07,.19,side*.273,.108,.115,.052,spotLight,head);
+ ell(.085,.197,side*.309,.074,.081,.033,cream,head);
+ ell(.105,.195,side*.337,.039,.05,.021,black,head);
+ ell(.117,.218,side*.353,.012,.014,.008,mat('#fff7dd',.2),head);
+ // expressive eyebrow
+ const brow=ell(.07,.3,side*.278,.12,.035,.047,coat,head);brow.rotation.z=.12;
+ // ears, leaf-shaped but soft
+ const ear=ell(-.16,.27,side*.39,.27,.12,.105,coat,head);ear.rotation.y=side*.42;ear.rotation.z=side*.28;
+ ell(-.16,.285,side*.414,.17,.064,.027,coatLight,head).rotation.z=side*.25;
+ // Ossicones with dark rounded tips
+ const stem=mesh(new THREE.CylinderGeometry(.048,.065,.29,12),coatLight,head,[-.11,.49,side*.12]);
+ ell(-.11,.65,side*.12,.085,.09,.08,maneMat,head);
+}
+// A short forelock between the ossicones.
+for(let i=0;i<5;i++){const lock=mesh(new THREE.ConeGeometry(.055,.17,7),maneMat,head,[.04+i*.075,.43,.0]);lock.rotation.z=.25+i*.06}
+// Four articulated legs, with heavy split-looking dark hooves.
+const legs=[];
+function makeLeg(x,z,front,phase){const hip=new THREE.Group();hip.position.set(x,-.28,z);torso.add(hip);
+ const upperLen=front?.65:.62,lowerLen=front?.69:.68;
+ ell(0,-.045,0,.19,.19,.17,coat,hip);
+ mesh(new THREE.CylinderGeometry(.115,.15,upperLen,14),coat,hip,[0,-upperLen/2,0]);
+ const knee=new THREE.Group();knee.position.y=-upperLen;hip.add(knee);
+ ell(0,0,0,.12,.13,.12,coatLight,knee);
+ mesh(new THREE.CylinderGeometry(.078,.105,lowerLen,14),coatLight,knee,[0,-lowerLen/2,0]);
+ const ankleY=-lowerLen;
+ ell(0,ankleY,0,.105,.115,.11,coat,knee);
+ const hoof=new THREE.Group();hoof.position.set(.015,ankleY-.075,0);knee.add(hoof);
+ ell(.025,-.06,0,.19,.145,.15,hoofMat,hoof);
+ // front edge has a lighter keratin rim
+ ell(.12,-.045,0,.075,.105,.14,hoofTop,hoof);
+ // subtle cleft on the visible toe
+ const cleft=mesh(new THREE.BoxGeometry(.009,.075,.012),mat('#292820'),hoof,[.181,-.075,0]);
+ legs.push({hip,knee,hoof,phase,front});}
+makeLeg(.68,.29,true,0);makeLeg(.68,-.29,true,Math.PI);makeLeg(-.72,.29,false,Math.PI);makeLeg(-.72,-.29,false,0);
+// Ground plane and a soft, natural savanna stage.
+const groundMat=mat('#a8ad78',1);const ground=mesh(new THREE.PlaneGeometry(200,200),groundMat,scene,[0,-.035,0]);ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;
+// Soft sandy path, blending into the grass.
+const pathMat=new THREE.MeshStandardMaterial({color:'#c7b57d',roughness:1,transparent:true,opacity:.35});const path=mesh(new THREE.PlaneGeometry(200,3.6),pathMat,scene,[0,-.025,-.2]);path.rotation.x=-Math.PI/2;path.rotation.z=-.08;
+// Distant acacia silhouettes: flat layered canopies and angular trunks.
+const treeMat=mat('#727d58'),treeDark=mat('#5e7052'),trunkMat=mat('#776447');
+function addTree(x,z,s=1){const g=new THREE.Group();g.position.set(x,0,z);g.scale.setScalar(s);scene.add(g);
+ mesh(new THREE.CylinderGeometry(.055,.11,1.6,7),trunkMat,g,[0,.8,0]);
+ const limbs=[[-.38,1.3,.25],[-.14,1.52,.16],[.22,1.43,-.12],[.4,1.22,.1]];
+ for(const [lx,ly,lz] of limbs){const b=mesh(new THREE.CylinderGeometry(.025,.05,.72,6),trunkMat,g,[lx/2,ly-.2,lz/2]);b.rotation.z=-lx*.8;b.rotation.x=lz*.7}
+ for(const [cx,cy,cz,sx,sy,sz] of [[-.38,1.83,.2,.75,.19,.43],[.12,1.95,-.08,.8,.22,.5],[.55,1.68,.08,.54,.18,.42],[-.02,1.71,.27,.65,.2,.42]])ell(cx,cy,cz,sx,sy,sz,treeMat,g);
+}
+addTree(-7,-10,1.45);addTree(8,-14,1.8);addTree(-12,-21,2);addTree(13,-25,2.4);addTree(2,-32,2.2);
+// Distant low ridges to give the horizon a painted depth.
+function ridge(points,color,opacity){const shape=new THREE.Shape();shape.moveTo(points[0][0],0);for(const p of points)shape.lineTo(p[0],p[1]);shape.lineTo(points[points.length-1][0],0);shape.closePath();const m=new THREE.Mesh(new THREE.ShapeGeometry(shape),new THREE.MeshBasicMaterial({color,transparent:true,opacity,depthWrite:false}));m.position.set(0,-.02,-24);scene.add(m)}
+ridge([[-50,0],[-38,4],[-27,2],[-15,5],[-3,2],[8,4],[21,1],[34,5],[50,1]],'#9ca985',.65);
+ridge([[-50,0],[-37,2],[-23,1],[-9,3],[7,1],[20,3],[35,1],[50,3]],'#b2b78e',.6);
+// Scattered tufts in the foreground; an instanced mesh keeps the scene light.
+const grassGeo=new THREE.ConeGeometry(.035,.22,4),grassMat=mat('#67754b');const grass=new THREE.InstancedMesh(grassGeo,grassMat,260);const dummy=new THREE.Object3D();let gi=0;for(let i=0;i<260;i++){const x=(Math.random()-.5)*26,z=(Math.random()-.5)*16+1.3;if(Math.abs(x)<1.8&&z<2.5)continue;dummy.position.set(x,.08,z);dummy.scale.set(.55+Math.random()*.8,.6+Math.random(),.55+Math.random()*.8);dummy.rotation.z=Math.random()*.5-.25;dummy.updateMatrix();grass.setMatrixAt(gi++,dummy.matrix)}grass.count=gi;grass.castShadow=false;scene.add(grass);
+// Camera orbit / zoom, implemented locally so this remains one-file and server-free.
+const target=new THREE.Vector3(0,2.05,0);let radius=11.1,azimuth=.58,elevation=.19;const initial={radius,azimuth,elevation};let dragging=false,lastX=0,lastY=0;
+function updateCamera(){elevation=THREE.MathUtils.clamp(elevation,-.05,.72);radius=THREE.MathUtils.clamp(radius,7,17);camera.position.set(target.x+radius*Math.sin(azimuth)*Math.cos(elevation),target.y+radius*Math.sin(elevation),target.z+radius*Math.cos(azimuth)*Math.cos(elevation));camera.lookAt(target)}updateCamera();
+renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;lastY=e.clientY;renderer.domElement.setPointerCapture(e.pointerId);document.querySelector('#hint').style.opacity='0'});
+renderer.domElement.addEventListener('pointermove',e=>{if(!dragging)return;azimuth-=(e.clientX-lastX)*.005;elevation+=(e.clientY-lastY)*.003;lastX=e.clientX;lastY=e.clientY;updateCamera()});
+renderer.domElement.addEventListener('pointerup',()=>dragging=false);renderer.domElement.addEventListener('pointercancel',()=>dragging=false);
+renderer.domElement.addEventListener('wheel',e=>{radius+=Math.sign(e.deltaY)*.55;updateCamera()},{passive:true});
+document.querySelector('#reset').addEventListener('click',()=>{radius=initial.radius;azimuth=initial.azimuth;elevation=initial.elevation;updateCamera()});
+let playing=true,speed=1;const playBtn=document.querySelector('#play');playBtn.addEventListener('click',()=>{playing=!playing;document.querySelector('#playText').textContent=playing?'Pause':'Resume';document.querySelector('#playIcon').innerHTML=playing?'<path d="M5 3h2.5v10H5zm4 0h2.5v10H9z"/>':'<path d="M5 3.2v9.6c0 .7.8 1.1 1.4.7l7-4.8a.85.85 0 0 0 0-1.4l-7-4.8c-.6-.4-1.4 0-1.4.7z"/>'});
+document.querySelector('#speed').addEventListener('input',e=>{speed=+e.target.value;document.querySelector('#speedVal').textContent=speed.toFixed(1)+'×'});
+let elapsed=0,clock=0,last=performance.now();
+function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-last)/1000,.05);last=now;if(playing){elapsed+=dt*speed;clock+=dt;const swing=elapsed*3.4;
+ legs.forEach(l=>{const a=swing+l.phase;l.hip.rotation.z=Math.sin(a)*.34*(l.front?1:.85);l.knee.rotation.z=Math.max(0,Math.cos(a+.45))*.52;l.hoof.rotation.z=-l.hip.rotation.z*.35-l.knee.rotation.z*.4});
+ torso.position.y=Math.sin(swing*2)*.035;torso.rotation.z=Math.sin(swing)*.012;
+ neck.rotation.z=Math.sin(swing+.4)*.018;head.rotation.z=Math.sin(swing+.8)*.025;
+ tail.rotation.x=Math.sin(swing*.5)*.25;tail.rotation.z=Math.sin(swing*.65)*.2;
+ document.querySelector('#clock').textContent=String(Math.floor(clock/60)).padStart(2,'0')+':'+String(Math.floor(clock%60)).padStart(2,'0');}
+ renderer.render(scene,camera)}requestAnimationFrame(animate);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2))});
+setTimeout(()=>document.querySelector('#loading').classList.add('hide'),500);
+</script>
+</body>
+</html>

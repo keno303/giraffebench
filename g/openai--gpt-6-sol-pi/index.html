@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#d9c49b">
+  <title>Giraffa · A study in motion</title>
+  <style>
+    @font-face { font-family:'DM Sans'; src:url('./fonts/DM-Sans-Regular.ttf') format('truetype'); font-style:normal; font-weight:400 600; font-display:swap; }
+    @font-face { font-family:'DM Sans'; src:url('./fonts/DM-Sans-Bold.ttf') format('truetype'); font-style:normal; font-weight:700; font-display:swap; }
+    @font-face { font-family:'Playfair Display'; src:url('./fonts/Playfair-Regular.ttf') format('truetype'); font-style:normal; font-weight:400 500; font-display:swap; }
+    @font-face { font-family:'Playfair Display'; src:url('./fonts/Playfair-Italic.ttf') format('truetype'); font-style:italic; font-weight:400; font-display:swap; }
+    :root { color-scheme: light; --ink:#302d25; --sub:#625f51; --line:rgba(61,55,39,.25); --paper:#eee3ca; }
+    * { box-sizing:border-box; }
+    html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#c6d4d1; }
+    body { font-family:'DM Sans',Arial,sans-serif; color:var(--ink); }
+    #scene { position:fixed; inset:0; cursor:grab; touch-action:none; }
+    #scene:active { cursor:grabbing; }
+    #scene canvas { display:block; width:100%; height:100%; }
+    .grain { position:fixed; inset:0; z-index:2; pointer-events:none; opacity:.12; background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.78' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.24'/%3E%3C/svg%3E"); }
+    .top { position:fixed; z-index:3; left:clamp(25px,5vw,86px); right:clamp(25px,5vw,86px); top:clamp(22px,4vw,58px); display:flex; justify-content:space-between; align-items:flex-start; gap:20px; pointer-events:none; }
+    .brand { display:flex; align-items:center; gap:14px; font-size:11px; font-weight:700; letter-spacing:.22em; text-transform:uppercase; }
+    .brand-mark { width:34px; height:34px; border:1.5px solid currentColor; border-radius:50%; display:grid; place-items:center; font-family:Georgia,serif; font-size:20px; font-style:italic; font-weight:400; letter-spacing:0; }
+    .edition { font-size:10px; font-weight:600; letter-spacing:.18em; text-transform:uppercase; text-align:right; line-height:1.8; }
+    .edition span { display:block; font-weight:400; letter-spacing:.1em; }
+    .intro { position:fixed; z-index:3; left:clamp(25px,5vw,86px); bottom:clamp(122px,15vh,180px); pointer-events:none; max-width:330px; }
+    .eyebrow { display:flex; align-items:center; gap:11px; font-size:10px; font-weight:700; letter-spacing:.23em; text-transform:uppercase; }
+    .eyebrow:before { content:''; width:30px; height:1px; background:currentColor; }
+    h1 { font-family:'Playfair Display',Georgia,serif; font-size:clamp(54px,6.2vw,104px); font-weight:400; letter-spacing:-.065em; line-height:1; margin:17px 0 4px; }
+    .latin { font-family:'Playfair Display',Georgia,serif; font-size:clamp(17px,1.6vw,23px); font-style:italic; color:#5a5343; }
+    .description { max-width:252px; font-size:12px; line-height:1.7; color:#504c40; margin:19px 0 0; }
+    .bottom { position:fixed; z-index:3; left:clamp(25px,5vw,86px); right:clamp(25px,5vw,86px); bottom:clamp(21px,4vw,53px); border-top:1px solid var(--line); padding-top:18px; display:flex; align-items:end; justify-content:space-between; gap:20px; }
+    .fact { display:flex; gap:clamp(20px,3.8vw,60px); }
+    .fact div { display:flex; flex-direction:column; gap:5px; }
+    .fact b { font-size:9px; text-transform:uppercase; letter-spacing:.17em; font-weight:600; color:#6b6555; }
+    .fact span { font-family:'Playfair Display',Georgia,serif; font-size:17px; white-space:nowrap; }
+    .controls { display:flex; align-items:center; gap:8px; }
+    button { appearance:none; -webkit-appearance:none; border:1px solid rgba(56,51,38,.48); border-radius:100px; background:rgba(239,230,208,.26); color:#302d25; font-family:inherit; font-size:10px; letter-spacing:.12em; font-weight:700; padding:12px 16px; text-transform:uppercase; cursor:pointer; transition:background .2s,transform .2s; backdrop-filter:blur(8px); white-space:nowrap; }
+    button:hover { background:rgba(255,248,226,.75); transform:translateY(-2px); }
+    button:focus-visible { outline:2px solid #4e5136; outline-offset:3px; }
+    button.primary { background:#363e32; color:#f3ead7; border-color:#363e32; }
+    button.primary:hover { background:#505b43; }
+    .hint { position:fixed; z-index:3; top:50%; right:clamp(25px,5vw,86px); transform:translateY(-50%); display:flex; align-items:center; gap:11px; font-size:10px; text-transform:uppercase; letter-spacing:.13em; font-weight:600; pointer-events:none; writing-mode:vertical-rl; }
+    .hint:before { content:'↔'; font-size:21px; font-weight:400; }
+    .loading { position:fixed; z-index:10; inset:0; display:grid; place-items:center; background:#d9c9a6; font-family:Georgia,serif; font-style:italic; font-size:22px; transition:opacity .8s; }
+    .loading.hidden { opacity:0; pointer-events:none; }
+    @media(max-width:800px) { .intro { bottom:165px; } h1 { font-size:60px; } .description,.hint { display:none; } .fact { gap:18px; } .fact div:nth-child(3) { display:none; } .bottom { align-items:end; } button { padding:10px 12px; font-size:9px; } }
+    @media(max-width:530px) { .top { top:23px; } .edition { display:none; } .intro { top:123px; bottom:auto; } h1 { font-size:52px; } .bottom { flex-wrap:wrap; gap:15px; } .controls { width:100%; } .controls button { flex:1; } .fact span { font-size:15px; } }
+  </style>
+</head>
+<body>
+  <div id="scene" aria-label="Interactive 3D giraffe walking through a savanna"></div>
+  <div class="grain"></div>
+  <div class="loading" id="loading">A moment on the savanna...</div>
+  <header class="top"><div class="brand"><div class="brand-mark">g</div><span>Field notes<br>of the wild</span></div><div class="edition">An anatomy in motion<span>Study no. 001 &nbsp; / &nbsp; The savanna</span></div></header>
+  <section class="intro"><div class="eyebrow">The gentle giant</div><h1>Giraffa.</h1><div class="latin">Giraffa camelopardalis</div><p class="description">A quiet walk across the grasslands. Every pattern is as individual as a fingerprint.</p></section>
+  <div class="hint">Drag to explore · Scroll to zoom</div>
+  <footer class="bottom"><div class="fact"><div><b>Habitat</b><span>African savanna</span></div><div><b>Height</b><span>Up to 5.7 m</span></div><div><b>Movement</b><span>Four-beat walk</span></div></div><div class="controls"><button id="reset" title="Reset camera view">↺ &nbsp; Reset view</button><button class="primary" id="toggle" aria-pressed="false">Ⅱ &nbsp; Pause walk</button></div></footer>
+  <script src="./three.min.js"></script>
+  <script src="./scene.js"></script>
+</body>
+</html>

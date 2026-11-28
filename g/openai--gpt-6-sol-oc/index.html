@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#eee7d8">
+  <title>Giraffe — A study in motion</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="experience">
+    <div id="scene" role="img" aria-label="An animated three-dimensional giraffe walking across a sunlit savannah. Drag to rotate the view."></div>
+    <div class="grain" aria-hidden="true"></div>
+
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Fieldnotes home"><span class="brand-mark">✳</span><span>FIELDNOTES<span class="brand-dot">.</span></span></a>
+      <div class="top-center">AN INTERACTIVE WILDLIFE STUDY <span class="top-divider">/</span> NO. 001</div>
+      <div class="top-right"><span class="live-dot"></span> LIVE SPECIMEN</div>
+    </header>
+
+    <section class="intro" aria-label="About the giraffe">
+      <div class="eyebrow"><span class="eyebrow-line"></span> THE AFRICAN SAVANNAH</div>
+      <h1>Grace in<br><em>every stride.</em></h1>
+      <p class="intro-copy">Meet the tallest wanderer on Earth. A quiet rhythm of long legs, a gentle gaze, and a coat unlike any other.</p>
+      <div class="species"><span class="species-number">01 /</span><span><strong>Giraffa camelopardalis</strong><small>THE NORTHERN GIRAFFE</small></span></div>
+    </section>
+
+    <aside class="side-note" aria-hidden="true"><span>FORM FOLLOWS NATURE</span><span class="side-line"></span><span>2026</span></aside>
+
+    <section class="controls" aria-label="Animation controls">
+      <div class="controls-heading"><span>IN MOTION</span><span class="controls-heading-right">INTERACTIVE STUDY <span class="little-star">✳</span></span></div>
+      <div class="controls-row">
+        <button id="play-button" class="play-button" type="button" aria-label="Pause walking animation" aria-pressed="true"><span id="play-icon" class="pause-icon"></span></button>
+        <div class="pace-control"><div class="pace-label"><label for="pace">WALKING PACE</label><output id="pace-value" for="pace">1.0×</output></div><input id="pace" type="range" min="0.3" max="2" step="0.1" value="1" aria-label="Walking pace"></div>
+      </div>
+      <div class="controls-footer"><span><span class="drag-symbol">↔</span> DRAG TO ORBIT <span class="separator">·</span> SCROLL TO ZOOM</span><button id="reset-view" type="button">RESET VIEW ↗</button></div>
+    </section>
+
+    <div class="fact-card"><div class="fact-icon">↗</div><div><span>AN ELEVATED PERSPECTIVE</span><strong>Up to 5.5 meters tall</strong></div></div>
+
+    <footer class="footer"><span>DESIGNED TO WANDER</span><span class="footer-center">A LITTLE CLOSER TO THE WILD</span><span>01 — 03</span></footer>
+  </main>
+  <script src="three.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Walking Giraffe - Three.js</title>
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #bfe6ff; }
+    canvas { display: block; }
+    #hint {
+      position: absolute; left: 12px; bottom: 12px; color: #244;
+      background: rgba(255,255,255,0.7); padding: 6px 10px; border-radius: 6px;
+      font: 12px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+  </style>
+</head>
+<body>
+  <div id="hint">Three.js | Walking giraffe (open this file directly)</div>
+  <script src="https://unpkg.com/three@0.157.0/build/three.min.js"></script>
+  <script>
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.Fog(0xbfe6ff, 25, 120);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 300);
+    camera.position.set(18, 10, 24);
+    camera.lookAt(0, 6, 0);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    document.body.appendChild(renderer.domElement);
+
+    const hemi = new THREE.HemisphereLight(0xcfe9ff, 0x8cbf78, 0.6);
+    scene.add(hemi);
+
+    const sun = new THREE.DirectionalLight(0xfff2dd, 1.1);
+    sun.position.set(20, 30, 10);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.near = 5;
+    sun.shadow.camera.far = 80;
+    sun.shadow.camera.left = -30;
+    sun.shadow.camera.right = 30;
+    sun.shadow.camera.top = 30;
+    sun.shadow.camera.bottom = -30;
+    scene.add(sun);
+
+    const groundMat = new THREE.MeshStandardMaterial({ color: 0x9ecf7a, roughness: 1 });
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    function createSpottedTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512; canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#d9b36a';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      for (let i = 0; i < 240; i++) {
+        const x = Math.random() * canvas.width;
+        const y = Math.random() * canvas.height;
+        const r = 10 + Math.random() * 26;
+        ctx.fillStyle = `rgba(139, 94, 47, ${0.6 + Math.random() * 0.4})`;
+        ctx.beginPath();
+        ctx.ellipse(x, y, r * (0.8 + Math.random() * 0.5), r * (0.7 + Math.random() * 0.6), Math.random() * Math.PI, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const spotTex = createSpottedTexture();
+    spotTex.wrapS = spotTex.wrapT = THREE.RepeatWrapping;
+
+    function createGiraffe() {
+      const giraffe = new THREE.Group();
+
+      const bodyMat = new THREE.MeshStandardMaterial({ map: spotTex, roughness: 0.8, metalness: 0.05 });
+      const legMat = new THREE.MeshStandardMaterial({ color: 0xd6b06a, roughness: 0.9 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 0.8 });
+      const hoofMat = new THREE.MeshStandardMaterial({ color: 0x2b1d12, roughness: 0.9 });
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(7, 3.2, 2.8), bodyMat);
+      body.position.set(0, 7.2, 0);
+      body.castShadow = true;
+      giraffe.add(body);
+
+      const chest = new THREE.Mesh(new THREE.SphereGeometry(1.6, 16, 16), bodyMat);
+      chest.scale.set(1.4, 1.0, 1.2);
+      chest.position.set(3.0, 7.2, 0);
+      chest.castShadow = true;
+      giraffe.add(chest);
+
+      const hip = new THREE.Mesh(new THREE.SphereGeometry(1.6, 16, 16), bodyMat);
+      hip.scale.set(1.5, 1.0, 1.2);
+      hip.position.set(-3.0, 7.1, 0);
+      hip.castShadow = true;
+      giraffe.add(hip);
+
+      const neckGroup = new THREE.Group();
+      neckGroup.position.set(3.6, 7.8, 0);
+      giraffe.add(neckGroup);
+
+      for (let i = 0; i < 3; i++) {
+        const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.9, 3.1, 16), bodyMat);
+        seg.position.y = 1.45 + i * 2.6;
+        seg.rotation.z = -0.2 + i * 0.05;
+        seg.castShadow = true;
+        neckGroup.add(seg);
+      }
+      neckGroup.rotation.z = 0.15;
+      neckGroup.rotation.x = 0.05;
+
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0.3, 8.5, 0);
+      neckGroup.add(headGroup);
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.2, 1.1), bodyMat);
+      head.position.set(0.6, 0.3, 0);
+      head.castShadow = true;
+      headGroup.add(head);
+
+      const muzzle = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.7, 0.8), darkMat);
+      muzzle.position.set(1.7, 0.1, 0);
+      muzzle.castShadow = true;
+      headGroup.add(muzzle);
+
+      const earGeo = new THREE.BoxGeometry(0.2, 0.7, 0.5);
+      const earL = new THREE.Mesh(earGeo, darkMat);
+      earL.position.set(0.2, 0.7, 0.6);
+      earL.rotation.z = 0.4;
+      headGroup.add(earL);
+      const earR = earL.clone();
+      earR.position.z = -0.6;
+      earR.rotation.z = -0.4;
+      headGroup.add(earR);
+
+      const hornGeo = new THREE.CylinderGeometry(0.12, 0.18, 0.6, 10);
+      const hornL = new THREE.Mesh(hornGeo, darkMat);
+      hornL.position.set(-0.1, 0.95, 0.3);
+      headGroup.add(hornL);
+      const hornR = hornL.clone();
+      hornR.position.z = -0.3;
+      headGroup.add(hornR);
+
+      const eyeGeo = new THREE.SphereGeometry(0.08, 8, 8);
+      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1a120a });
+      const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
+      eyeL.position.set(1.1, 0.4, 0.3);
+      headGroup.add(eyeL);
+      const eyeR = eyeL.clone();
+      eyeR.position.z = -0.3;
+      headGroup.add(eyeR);
+
+      const tail = new THREE.Group();
+      tail.position.set(-4.2, 7.4, 0);
+      giraffe.add(tail);
+      for (let i = 0; i < 3; i++) {
+        const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 1.2, 8), legMat);
+        seg.position.y = -0.6 - i * 1.0;
+        seg.rotation.z = 0.2;
+        seg.castShadow = true;
+        tail.add(seg);
+      }
+      const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), darkMat);
+      tuft.position.y = -3.6;
+      tuft.castShadow = true;
+      tail.add(tuft);
+
+      const legs = [];
+      function createLeg(x, z, phase) {
+        const leg = new THREE.Group();
+        leg.position.set(x, 6.3, z);
+        giraffe.add(leg);
+
+        const upper = new THREE.Group();
+        leg.add(upper);
+
+        const upperMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 3.4, 10), legMat);
+        upperMesh.position.y = -1.7;
+        upperMesh.castShadow = true;
+        upper.add(upperMesh);
+
+        const knee = new THREE.Group();
+        knee.position.y = -3.4;
+        upper.add(knee);
+
+        const lowerMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.35, 3.2, 10), legMat);
+        lowerMesh.position.y = -1.6;
+        lowerMesh.castShadow = true;
+        knee.add(lowerMesh);
+
+        const hoof = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.35, 0.7), hoofMat);
+        hoof.position.y = -3.2;
+        hoof.castShadow = true;
+        knee.add(hoof);
+
+        legs.push({ leg, upper, knee, phase });
+      }
+
+      const spread = 1.0;
+      createLeg(2.6, 0.9 * spread, 0);
+      createLeg(2.6, -0.9 * spread, Math.PI);
+      createLeg(-2.6, 0.9 * spread, Math.PI);
+      createLeg(-2.6, -0.9 * spread, 0);
+
+      giraffe.userData = { legs, neckGroup, headGroup, tail, body };
+      giraffe.traverse(obj => { obj.castShadow = true; });
+      return giraffe;
+    }
+
+    const giraffe = createGiraffe();
+    scene.add(giraffe);
+
+    let t = 0;
+    function animate() {
+      t += 0.016;
+      const walkSpeed = 2.2;
+
+      giraffe.position.z = (t * walkSpeed) % 40 - 20;
+      giraffe.position.x = Math.sin(t * 0.2) * 2.0;
+
+      const bob = Math.sin(t * 3.0) * 0.15;
+      giraffe.position.y = bob;
+
+      const { legs, neckGroup, headGroup, tail } = giraffe.userData;
+      for (const l of legs) {
+        const s = Math.sin(t * 3.0 + l.phase);
+        l.upper.rotation.x = s * 0.5;
+        l.knee.rotation.x = Math.max(0, -s) * 0.7 + 0.15;
+      }
+
+      neckGroup.rotation.z = 0.15 + Math.sin(t * 1.2) * 0.06;
+      headGroup.rotation.x = Math.sin(t * 1.6) * 0.08;
+      tail.rotation.x = Math.sin(t * 2.8) * 0.3;
+
+      renderer.render(scene, camera);
+      requestAnimationFrame(animate);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>

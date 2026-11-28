@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#e8ddc8">
+  <title>The Long Walk — A giraffe in motion</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="experience" aria-label="An animated giraffe walking through the savanna">
+    <div id="scene" aria-hidden="true"></div>
+    <div class="grain" aria-hidden="true"></div>
+
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="The Long Walk, home">
+        <span class="brand-mark">W<span>.</span></span>
+        <span class="brand-name">WILD<br>OBSERVATIONS</span>
+      </a>
+      <div class="top-right"><span class="top-dot"></span> AN INTERACTIVE FIELD NOTE <span class="top-number">NO. 01 / 04</span></div>
+    </header>
+
+    <section class="intro">
+      <div class="eyebrow"><span class="rule"></span> THE GRACE OF THE WILD</div>
+      <h1>The long<br><em>walk.</em></h1>
+      <p>Somewhere between the earth and the sky, a gentle giant finds its rhythm.</p>
+      <div class="species"><span class="species-icon">✳</span><span><strong>GIRAFFA CAMELOPARDALIS</strong><br><i>The northern giraffe</i></span></div>
+    </section>
+
+    <div class="scene-label" aria-hidden="true"><span>01</span><div></div> THE SAVANNA COLLECTION</div>
+    <div class="hint" id="hint"><span class="hint-icon">↔</span> DRAG TO EXPLORE</div>
+
+    <footer class="bottom-bar">
+      <div class="footer-left"><span class="footer-index">01 <span>/ 04</span></span><div class="footer-line"><span></span></div><span class="footer-caption">A WALK ON THE WILD SIDE</span></div>
+      <div class="controls" aria-label="Animation controls">
+        <button id="speed" class="speed" type="button" aria-label="Change walking speed">1×</button>
+        <button id="toggle" class="play" type="button" aria-label="Pause walking"><span id="play-icon" class="pause-icon"></span></button>
+        <div class="control-copy"><strong id="status">IN MOTION</strong><span>THE LONG WALK</span></div>
+      </div>
+      <div class="footer-right">DESIGNED TO WANDER <span>✳</span></div>
+    </footer>
+    <div id="fallback" role="status">Your browser could not start the 3D scene. Please try a browser with WebGL enabled.</div>
+  </main>
+  <script src="three.min.js"></script>
+  <script src="scene.js"></script>
+</body>
+</html>

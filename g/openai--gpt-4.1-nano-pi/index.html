@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Walking Giraffe</title>
+<style>
+  body { margin: 0; overflow: hidden; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<script src="https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.min.js"></script>
+<script>
+// Basic scene setup
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+const renderer = new THREE.WebGLRenderer();
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+// Lighting
+const light = new THREE.DirectionalLight(0xffffff, 1);
+light.position.set(10, 10, 10);
+scene.add(light);
+
+// Giraffe parts
+const giraffe = new THREE.Group();
+
+// Create simple shapes for body parts
+const material = new THREE.MeshStandardMaterial({ color: 0xffd700 }); // Golden color
+
+// Legs
+const legGeometry = new THREE.CylinderGeometry(0.1, 0.2, 1, 8);
+const legs = [];
+for (let i = -1; i <= 1; i += 2) {
+  for (let j = -1; j <= 1; j += 2) {
+    const leg = new THREE.Mesh(legGeometry, material);
+    leg.position.set(0.3 * i, -0.5, 0.3 * j);
+    giraffe.add(leg);
+    legs.push(leg);
+  }
+}
+
+// Body
+const bodyGeometry = new THREE.BoxGeometry(1, 0.5, 0.3);
+const body = new THREE.Mesh(bodyGeometry, material);
+body.position.y = 0;
+giraffe.add(body);
+
+// Neck
+const neckGeometry = new THREE.CylinderGeometry(0.05, 0.05, 0.7, 8);
+const neck = new THREE.Mesh(neckGeometry, material);
+neck.position.set(0, 0.35, 0.15);
+neck.rotation.x = Math.PI / 2;
+body.add(neck);
+
+// Head
+const headGeometry = new THREE.SphereGeometry(0.15, 8, 8);
+const head = new THREE.Mesh(headGeometry, material);
+head.position.set(0.35, 0.35, 0);
+neck.add(head);
+
+// Tail
+const tailGeometry = new THREE.CylinderGeometry(0.02, 0.02, 0.3, 8);
+const tail = new THREE.Mesh(tailGeometry, material);
+
+// Animate walking
+let clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const time = clock.getElapsedTime();
+  // Simple walking animation for legs
+  legs.forEach((leg, index) => {
+    leg.position.y = -0.5 + Math.sin(time * 2 + index) * 0.05;
+  });
+  // Camera
+  camera.position.set(2, 2, 2);
+  camera.lookAt(0, 0, 0);
+  renderer.render(scene, camera);
+}
+
+scene.add(giraffe);
+animate();
+</script>
+</body>
+</html>
