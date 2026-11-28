@@ -314,3 +314,14 @@ h1 a.home:hover{color:color-mix(in srgb,var(--fg) 80%,var(--accent))}
 /* duel ranking: provisional runs (few duels) */
 .durank tr.prov td:first-child{white-space:nowrap;color:var(--muted)}
 .ptag{display:inline-block;margin-left:.35rem;padding:.02rem .45rem;border:1px solid var(--line);border-radius:1rem;font-size:.72rem;color:var(--muted);vertical-align:.08em}
+
+/* duel tile: two links and the live top three */
+.tile.tdu:focus-within{border-color:var(--accent)}
+.tdu .tpics{text-decoration:none}
+.tdu b a{color:inherit;text-decoration:none}.tdu b a:hover{color:var(--accent)}
+.ttop{display:block;font-size:.88rem}.ttop[hidden]{display:none}
+.ttop .ttl{display:block;color:var(--muted);margin-bottom:.15rem}
+.ttop ol{margin:0;padding-left:1.3rem}.ttop li{margin:.05rem 0}
+.ttop li a{font-weight:600}.ttop li span{color:var(--muted);font-size:.8rem}
+.tacts{margin-top:auto;display:flex;flex-wrap:wrap;gap:.2rem 1.2rem}.tacts .tcta{margin-top:0;text-decoration:none}.tacts .tcta:hover{text-decoration:underline}
+.dujump{display:inline-block;margin-left:1rem;font-weight:600}
