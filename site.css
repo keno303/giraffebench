@@ -325,4 +325,7 @@ h1 a.home:hover{color:color-mix(in srgb,var(--fg) 80%,var(--accent))}
 .ttop li a{font-weight:600}.ttop li span{color:var(--muted);font-size:.8rem}
 .tacts{margin-top:auto;display:flex;flex-wrap:wrap;gap:.2rem 1.2rem}.tacts .tcta{margin-top:0;text-decoration:none}.tacts .tcta:hover{text-decoration:underline}
 .dujump{display:inline-block;margin-left:1rem;font-weight:600}
-.fresp{color:var(--muted);font-size:.85em;margin-top:.6rem!important}
+footer.wrap{margin-top:3rem}
+.flegal{display:flex;flex-wrap:wrap;align-items:baseline;gap:.3rem 1.2rem;font-size:.78rem;margin-top:1.6rem!important;opacity:.8}
+.flegal a{color:var(--muted);text-underline-offset:.2em}
+.flegal a:hover{color:var(--fg)}
