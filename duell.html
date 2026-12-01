@@ -61,7 +61,7 @@ function send(){if(busy||!pair||!choice)return;busy=true;$('dusend').disabled=tr
  post('/vote',{session:session,ticket:pair,choice:choice}).then(function(d){
   revealed=true;big(null,false);sides.forEach(function(s){revealSide(s,d)});
   $('duq').textContent=T.done;$('duag').textContent=d.agree==null?T.first:T.agree.replace('{p}',d.agree);
-  $('dusk').hidden=true;$('dusend').hidden=true;var n=$('dunx');n.hidden=false;n.onclick=function(){show(d.next);root.scrollIntoView({block:'start'})};n.focus();ranking()
+  $('dusk').hidden=true;$('dusend').hidden=true;var n=$('dunx');n.hidden=false;n.onclick=function(){show(d.next);var t=root.querySelector('.dupair').getBoundingClientRect().top;if(t<0)window.scrollBy({top:t-16,behavior:'smooth'})};n.focus({preventScroll:true});ranking()
  }).catch(function(e){if(e==='session'){start();return}if(e==='early'){busy=false;$('dusend').disabled=false;return}fail(e==='limit'?'limit':'err')})}
 function skip(){if(busy)return;busy=true;post('/pair',{session:session}).then(function(d){show(d.pair)}).catch(function(){fail('err')})}
 function begin(tok){post('/session',{token:tok}).then(function(d){session=d.session;$('dus').hidden=true;$('dua').hidden=false;show(d.pair)}).catch(function(){fail('err')})}

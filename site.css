@@ -182,7 +182,7 @@ dialog iframe{display:block;width:100%;height:calc(100% - 3rem);border:0;backgro
 .dupic img{display:block;width:100%;height:auto;aspect-ratio:800/413;object-fit:cover}
 .dupic:not(:disabled):hover{transform:translateY(-3px);box-shadow:var(--shadow-h)}.dupic:disabled{cursor:default}
 .duside.mine .dupic{box-shadow:0 0 0 3px var(--s1),var(--shadow)}
-.durev{padding:.7rem .2rem 0}.durev b{display:block;font-size:1.05rem}.durev small{display:block;color:var(--muted);font-size:.83rem}.durev .tag{display:inline-block;margin-bottom:.3rem}
+.durev{padding:.7rem .2rem 0}.durev{min-height:6.8rem;box-sizing:border-box}.durev[hidden]{display:block!important;visibility:hidden}.durev b{display:block;font-size:1.05rem}.durev small{display:block;color:var(--muted);font-size:.83rem}.durev .tag{display:inline-block;margin-bottom:.3rem}
 .duact{display:flex;flex-wrap:wrap;gap:.8rem;align-items:center;justify-content:flex-end;margin:1rem 0 0}.duact .muted{margin-right:auto}
 .durank{margin-top:3rem}.durank h2{margin-bottom:.4rem}.durank table{width:100%;border-collapse:collapse;margin-top:.8rem;font-size:.92rem}
 .durank th,.durank td{text-align:left;padding:.45rem .6rem;border-bottom:1px solid var(--line)}.durank th{font-size:.78rem;color:var(--muted);font-weight:600}
