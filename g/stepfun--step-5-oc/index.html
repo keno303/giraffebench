@@ -1,0 +1,1215 @@
+<!DOCTYPE html>
+<!-- Open this file directly in a modern browser. No server, network, or build step is required. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#d8b071">
+  <title>The Giraffe — A Walking Study</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #fff8e9;
+      --muted: rgba(255, 248, 233, .66);
+      --glass: rgba(35, 28, 20, .48);
+      --line: rgba(255, 248, 233, .18);
+      --accent: #f0c477;
+    }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body {
+      background: #c9a46c;
+      color: var(--ink);
+      font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+    canvas.dragging { cursor: grabbing; }
+    .vignette {
+      position: fixed; inset: 0; pointer-events: none;
+      background: radial-gradient(ellipse at 50% 43%, transparent 42%, rgba(34, 22, 10, .16) 100%);
+      mix-blend-mode: multiply;
+    }
+    header {
+      position: fixed; top: 0; left: 0; right: 0;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      padding: clamp(22px, 3.5vw, 48px);
+      pointer-events: none;
+      text-shadow: 0 2px 18px rgba(42, 25, 8, .2);
+    }
+    .eyebrow {
+      display: flex; align-items: center; gap: 10px;
+      margin-bottom: 10px;
+      font-size: 10px; font-weight: 650; letter-spacing: .25em; text-transform: uppercase;
+      color: var(--muted);
+    }
+    .eyebrow::before { content: ""; width: 28px; height: 1px; background: currentColor; }
+    h1 {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: clamp(35px, 5vw, 68px);
+      font-weight: 400; line-height: .95; letter-spacing: -.045em;
+    }
+    .latin {
+      margin: 12px 0 0 2px;
+      color: var(--muted);
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: clamp(12px, 1.25vw, 15px);
+      font-style: italic; letter-spacing: .02em;
+    }
+    .live {
+      display: flex; align-items: center; gap: 9px;
+      padding: 10px 14px;
+      border: 1px solid var(--line); border-radius: 100px;
+      background: rgba(42, 31, 19, .18);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      font-size: 9px; font-weight: 650; letter-spacing: .2em; text-transform: uppercase;
+    }
+    .live i {
+      width: 6px; height: 6px; border-radius: 50%; background: #d6e7a5;
+      box-shadow: 0 0 0 4px rgba(214, 231, 165, .12);
+      animation: pulse 2.6s ease-in-out infinite;
+    }
+    @keyframes pulse { 50% { box-shadow: 0 0 0 7px rgba(214, 231, 165, 0); } }
+    .hint {
+      position: fixed; left: clamp(22px, 3.5vw, 48px); bottom: clamp(24px, 3.5vw, 42px);
+      display: flex; align-items: center; gap: 12px;
+      color: var(--muted); font-size: 10px; letter-spacing: .08em;
+      pointer-events: none;
+    }
+    .mouse {
+      width: 17px; height: 24px; border: 1px solid currentColor; border-radius: 9px;
+      position: relative; opacity: .8;
+    }
+    .mouse::after {
+      content: ""; position: absolute; left: 7px; top: 5px;
+      width: 1px; height: 5px; background: currentColor; border-radius: 1px;
+    }
+    .controls {
+      position: fixed; left: 50%; bottom: clamp(22px, 3.2vw, 38px);
+      transform: translateX(-50%);
+      display: flex; align-items: center; gap: 5px;
+      padding: 6px;
+      border: 1px solid var(--line); border-radius: 100px;
+      background: var(--glass);
+      box-shadow: 0 10px 35px rgba(32, 20, 8, .16), inset 0 1px rgba(255,255,255,.06);
+      backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2);
+    }
+    button {
+      appearance: none; border: 0; color: var(--ink); background: transparent;
+      height: 38px; padding: 0 15px; border-radius: 100px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      font: inherit; font-size: 10px; font-weight: 600; letter-spacing: .06em;
+      cursor: pointer; transition: background .2s, color .2s, transform .2s;
+      white-space: nowrap;
+    }
+    button:hover { background: rgba(255,255,255,.1); }
+    button:active { transform: scale(.96); }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button.primary { background: var(--ink); color: #382a19; min-width: 96px; }
+    button.primary:hover { background: #fff; }
+    button.active { background: rgba(240,196,119,.16); color: #ffd993; }
+    button svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+    .divider { width: 1px; height: 19px; background: var(--line); margin: 0 2px; }
+    .speed { display: flex; align-items: center; gap: 9px; padding: 0 12px 0 9px; }
+    .speed label { font-size: 9px; letter-spacing: .12em; color: var(--muted); text-transform: uppercase; }
+    input[type="range"] {
+      appearance: none; width: 66px; height: 2px; border-radius: 2px;
+      background: rgba(255,255,255,.25); outline: none; cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      appearance: none; width: 10px; height: 10px; border-radius: 50%;
+      background: var(--accent); box-shadow: 0 0 0 3px rgba(240,196,119,.13);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 10px; height: 10px; border: 0; border-radius: 50%; background: var(--accent);
+    }
+    .credit {
+      position: fixed; right: clamp(22px, 3.5vw, 48px); bottom: clamp(24px, 3.5vw, 42px);
+      color: var(--muted); font-size: 9px; letter-spacing: .15em; text-transform: uppercase;
+      pointer-events: none;
+    }
+    #loading {
+      position: fixed; inset: 0; z-index: 10;
+      display: grid; place-items: center;
+      background: #d5b47e;
+      transition: opacity .8s ease, visibility .8s;
+    }
+    #loading.hidden { opacity: 0; visibility: hidden; }
+    .loader-inner { text-align: center; color: #49351f; }
+    .loader-mark {
+      width: 38px; height: 38px; margin: 0 auto 18px;
+      border: 1px solid rgba(73,53,31,.25); border-top-color: #49351f;
+      border-radius: 50%; animation: spin 1s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loader-inner p { margin: 0; font-size: 10px; letter-spacing: .24em; text-transform: uppercase; }
+    #error {
+      position: fixed; inset: 0; z-index: 20; display: none; place-items: center;
+      padding: 30px; background: #d5b47e; color: #49351f; text-align: center;
+    }
+    #error div { max-width: 460px; }
+    #error h2 { font: 400 30px Georgia, serif; margin: 0 0 12px; }
+    #error p { font-size: 14px; line-height: 1.6; }
+    @media (max-width: 760px) {
+      header { padding: 22px; }
+      .live { padding: 9px 11px; font-size: 8px; }
+      .hint, .credit { display: none; }
+      .controls { bottom: max(18px, env(safe-area-inset-bottom)); }
+      .speed { display: none; }
+      button { padding: 0 12px; }
+      .controls .label-optional { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .live i, .loader-mark { animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="vignette"></div>
+  <header>
+    <div>
+      <div class="eyebrow">A walking study · 01</div>
+      <h1>The Giraffe</h1>
+      <p class="latin">Giraffa camelopardalis — Serengeti</p>
+    </div>
+    <div class="live" aria-live="polite"><i></i><span id="liveText">Living study</span></div>
+  </header>
+
+  <div class="hint"><span class="mouse"></span><span>Drag to orbit · Scroll to explore</span></div>
+  <div class="credit">Procedural field study</div>
+
+  <nav class="controls" aria-label="Scene controls">
+    <button id="walkBtn" class="primary" type="button" aria-label="Pause walking">
+      <svg id="walkIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5v9M10.5 3.5v9"/></svg>
+      <span id="walkLabel">Pause</span>
+    </button>
+    <button id="orbitBtn" type="button" aria-pressed="false" aria-label="Toggle cinematic camera">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><ellipse cx="8" cy="8" rx="6.2" ry="3.2" transform="rotate(-28 8 8)"/><circle cx="8" cy="8" r="1.4"/></svg>
+      <span class="label-optional">Cinematic</span>
+    </button>
+    <button id="resetBtn" type="button" aria-label="Reset camera">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 6.1A5.2 5.2 0 1 1 3 10M3.2 2.9v3.5h3.5"/></svg>
+      <span class="label-optional">Reset</span>
+    </button>
+    <span class="divider"></span>
+    <div class="speed">
+      <label for="speed">Pace</label>
+      <input id="speed" type="range" min="0.45" max="1.55" value="1" step="0.05" aria-label="Walking speed">
+    </div>
+  </nav>
+
+  <div id="loading"><div class="loader-inner"><div class="loader-mark"></div><p>Entering the savanna</p></div></div>
+  <div id="error"><div><h2>The savanna could not load.</h2><p id="errorText">WebGL is required for this study. Please open this file in a current version of Chrome, Safari, Firefox, or Edge with hardware acceleration enabled.</p></div></div>
+
+  <script src="vendor/three.min.js"></script>
+  <script>
+  (() => {
+    'use strict';
+
+    const loading = document.getElementById('loading');
+    const errorPanel = document.getElementById('error');
+    function fail(message) {
+      loading.classList.add('hidden');
+      document.getElementById('errorText').textContent = message;
+      errorPanel.style.display = 'grid';
+    }
+    if (!window.THREE) {
+      fail('The local Three.js library was not found. Keep index.html and the vendor folder together.');
+      return;
+    }
+
+    const T = window.THREE;
+    let renderer;
+    try {
+      renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    } catch (err) {
+      fail('WebGL could not start on this device. Try enabling hardware acceleration in your browser.');
+      return;
+    }
+    const gl = renderer.getContext();
+    const gpuInfo = gl.getExtension('WEBGL_debug_renderer_info');
+    const gpuName = gpuInfo ? gl.getParameter(gpuInfo.UNMASKED_RENDERER_WEBGL) : '';
+    const softwareRenderer = /swiftshader|llvmpipe|software/i.test(gpuName);
+    const lowPower = softwareRenderer || window.innerWidth < 700;
+    const pixelRatioCap = softwareRenderer ? .85 : 1.8;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelRatioCap));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputColorSpace = T.SRGBColorSpace;
+    renderer.toneMapping = T.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = T.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
+    document.body.insertBefore(renderer.domElement, document.body.firstChild);
+    renderer.domElement.setAttribute('aria-label', 'Interactive three-dimensional giraffe walking across a savanna. Drag to orbit and scroll to zoom.');
+    renderer.domElement.setAttribute('role', 'img');
+
+    const scene = new T.Scene();
+    scene.fog = new T.FogExp2(0xd8b77e, 0.0095);
+    const camera = new T.PerspectiveCamera(37, window.innerWidth / window.innerHeight, 0.1, 260);
+    const clock = new T.Clock();
+    const Y_AXIS = new T.Vector3(0, 1, 0);
+    const tempV = new T.Vector3();
+
+    // Reproducible procedural detail.
+    function mulberry32(seed) {
+      return function() {
+        let t = seed += 0x6D2B79F5;
+        t = Math.imul(t ^ t >>> 15, t | 1);
+        t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+        return ((t ^ t >>> 14) >>> 0) / 4294967296;
+      };
+    }
+    const rand = mulberry32(731904);
+    const range = (a, b) => a + (b - a) * rand();
+    const lerp = T.MathUtils.lerp;
+    const smooth = t => t * t * (3 - 2 * t);
+
+    function canvasTexture(canvas, repeatX = 1, repeatY = 1) {
+      const tex = new T.CanvasTexture(canvas);
+      tex.colorSpace = T.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = T.RepeatWrapping;
+      tex.repeat.set(repeatX, repeatY);
+      tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      return tex;
+    }
+
+    function makeCoatTexture(seed, light) {
+      const random = mulberry32(seed);
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024; canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = light ? '#d9ad68' : '#d2a05a';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Fine hair and tonal variation beneath the markings.
+      for (let i = 0; i < 28000; i++) {
+        const x = random() * canvas.width, y = random() * canvas.height;
+        ctx.fillStyle = random() > .5 ? 'rgba(255,235,186,.055)' : 'rgba(92,49,18,.045)';
+        ctx.fillRect(x, y, 1 + random() * 2, .5 + random());
+      }
+
+      const cols = 11, rows = 7;
+      const cw = canvas.width / cols, ch = canvas.height / rows;
+      for (let gy = -1; gy <= rows; gy++) {
+        for (let gx = -1; gx <= cols; gx++) {
+          const cx = (gx + .5 + (random() - .5) * .48) * cw;
+          const cy = (gy + .5 + (random() - .5) * .42) * ch;
+          const rx = cw * (.34 + random() * .14);
+          const ry = ch * (.32 + random() * .13);
+          const count = 7 + Math.floor(random() * 3);
+          const points = [];
+          const rotation = random() * Math.PI;
+          for (let k = 0; k < count; k++) {
+            const a = rotation + k / count * Math.PI * 2;
+            const irregular = .78 + random() * .34;
+            points.push({ x: cx + Math.cos(a) * rx * irregular, y: cy + Math.sin(a) * ry * irregular });
+          }
+          const hue = 27 + random() * 5;
+          const sat = 48 + random() * 12;
+          const lum = (light ? 25 : 23) + random() * 7;
+          ctx.fillStyle = `hsl(${hue} ${sat}% ${lum}%)`;
+          ctx.beginPath();
+          ctx.moveTo(points[0].x, points[0].y);
+          // Straight, slightly broken edges read as the angular markings of a
+          // giraffe rather than rounded spots.
+          for (let k = 0; k < points.length; k++) {
+            const p = points[k], n = points[(k + 1) % points.length];
+            const mx = (p.x + n.x) / 2 + (random() - .5) * rx * .16;
+            const my = (p.y + n.y) / 2 + (random() - .5) * ry * .16;
+            ctx.lineTo(mx, my);
+            ctx.lineTo(n.x, n.y);
+          }
+          ctx.closePath();
+          ctx.fill();
+          // Slightly worn center gives the coat some depth.
+          ctx.fillStyle = `hsla(${hue}, ${sat}%, ${lum + 4}%, .24)`;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rx * .48, ry * .43, rotation, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      return canvasTexture(canvas);
+    }
+
+    function makeGroundTexture() {
+      const random = mulberry32(90210);
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 1024;
+      const ctx = canvas.getContext('2d');
+      const image = ctx.createImageData(1024, 1024);
+      for (let y = 0; y < 1024; y++) {
+        for (let x = 0; x < 1024; x++) {
+          const i = (y * 1024 + x) * 4;
+          const broad = Math.sin(x * .021) * Math.cos(y * .017) * 5 + Math.sin((x + y) * .006) * 4;
+          const noise = (random() - .5) * 19;
+          image.data[i] = 172 + broad + noise;
+          image.data[i + 1] = 137 + broad + noise * .8;
+          image.data[i + 2] = 83 + broad * .6 + noise * .55;
+          image.data[i + 3] = 255;
+        }
+      }
+      ctx.putImageData(image, 0, 0);
+      for (let i = 0; i < 15000; i++) {
+        const x = random() * 1024, y = random() * 1024;
+        ctx.strokeStyle = random() > .45 ? 'rgba(92,72,34,.20)' : 'rgba(238,207,139,.22)';
+        ctx.lineWidth = .5 + random();
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (random() - .5) * 5, y - 2 - random() * 8); ctx.stroke();
+      }
+      return canvasTexture(canvas, 26, 26);
+    }
+
+    const coatMap = makeCoatTexture(11987, false);
+    const legMap = makeCoatTexture(4421, true);
+    legMap.repeat.set(1.2, 2.1);
+    const neckMap = coatMap.clone();
+    neckMap.needsUpdate = true;
+    neckMap.repeat.set(1.15, 1.8);
+    const headMap = coatMap.clone();
+    headMap.needsUpdate = true;
+    headMap.repeat.set(.7, .8);
+    function coatBump(source) {
+      const bump = source.clone();
+      bump.colorSpace = T.NoColorSpace;
+      bump.needsUpdate = true;
+      return bump;
+    }
+
+    const coatMat = new T.MeshStandardMaterial({ map: coatMap, bumpMap: coatBump(coatMap), bumpScale: .014, color: 0xffe2ad, roughness: .91, metalness: 0 });
+    const neckMat = new T.MeshStandardMaterial({ map: neckMap, bumpMap: coatBump(neckMap), bumpScale: .012, color: 0xffdfaa, roughness: .91 });
+    const headMat = new T.MeshStandardMaterial({ map: headMap, bumpMap: coatBump(headMap), bumpScale: .009, color: 0xffe2b4, roughness: .9 });
+    const legMat = new T.MeshStandardMaterial({ map: legMap, bumpMap: coatBump(legMap), bumpScale: .01, color: 0xffe5b9, roughness: .92 });
+    const creamMat = new T.MeshStandardMaterial({ color: 0xe8c98f, roughness: .95 });
+    const darkMat = new T.MeshStandardMaterial({ color: 0x3b2416, roughness: .86 });
+    const maneMat = new T.MeshStandardMaterial({ color: 0x49301e, roughness: 1 });
+    const hoofMat = new T.MeshStandardMaterial({ color: 0x2c251f, roughness: .72 });
+    const noseMat = new T.MeshStandardMaterial({ color: 0x493328, roughness: .78 });
+    const eyeMat = new T.MeshStandardMaterial({ color: 0x120e09, roughness: .16 });
+    const irisMat = new T.MeshStandardMaterial({ color: 0x9b672c, roughness: .32, emissive: 0x1a0d02, emissiveIntensity: .15 });
+    const innerEarMat = new T.MeshStandardMaterial({ color: 0xb98262, roughness: .95 });
+    const sphereGeo = new T.SphereGeometry(1, 28, 18);
+
+    function mesh(geometry, material, parent, position, scale, rotation) {
+      const m = new T.Mesh(geometry, material);
+      if (position) m.position.set(...position);
+      if (scale) m.scale.set(...scale);
+      if (rotation) m.rotation.set(...rotation);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      if (parent) parent.add(m);
+      return m;
+    }
+    function ellipsoid(parent, material, position, scale, rotation) {
+      return mesh(sphereGeo, material, parent, position, scale, rotation);
+    }
+
+    function makeTaperedTube(points, radii, radialSegments = 16, tubularSegments = 48) {
+      const curve = new T.CatmullRomCurve3(points.map(p => new T.Vector3(...p)));
+      const frames = curve.computeFrenetFrames(tubularSegments, false);
+      const positions = [], normals = [], uvs = [], indices = [];
+      for (let i = 0; i <= tubularSegments; i++) {
+        const t = i / tubularSegments;
+        const p = curve.getPointAt(t);
+        const ri = t * (radii.length - 1);
+        const r0 = Math.floor(ri), r1 = Math.min(radii.length - 1, r0 + 1);
+        const radius = lerp(radii[r0], radii[r1], ri - r0);
+        for (let j = 0; j <= radialSegments; j++) {
+          const a = j / radialSegments * Math.PI * 2;
+          const n = frames.normals[i].clone().multiplyScalar(Math.cos(a)).addScaledVector(frames.binormals[i], Math.sin(a));
+          positions.push(p.x + n.x * radius, p.y + n.y * radius, p.z + n.z * radius);
+          normals.push(n.x, n.y, n.z);
+          uvs.push(j / radialSegments, t);
+          if (i < tubularSegments && j < radialSegments) {
+            const a0 = i * (radialSegments + 1) + j;
+            const b0 = a0 + radialSegments + 1;
+            indices.push(a0, b0, a0 + 1, b0, b0 + 1, a0 + 1);
+          }
+        }
+      }
+      const geo = new T.BufferGeometry();
+      geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('normal', new T.Float32BufferAttribute(normals, 3));
+      geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      geo.computeBoundingSphere();
+      return { geometry: geo, curve };
+    }
+
+    function makeSegment(parent, material, rStart, rEnd, sides = 14) {
+      const geo = new T.CylinderGeometry(rEnd, rStart, 1, sides, 1, false);
+      return mesh(geo, material, parent);
+    }
+    function makeLimbGeometry(rStart, rEnd, bulge, sides = 16, rings = 12) {
+      const positions = [], uvs = [], indices = [];
+      for (let i = 0; i <= rings; i++) {
+        const t = i / rings;
+        const radius = lerp(rStart, rEnd, t) * (1 + Math.sin(t * Math.PI) * bulge);
+        for (let j = 0; j <= sides; j++) {
+          const a = j / sides * Math.PI * 2;
+          positions.push(Math.cos(a) * radius, t - .5, Math.sin(a) * radius);
+          uvs.push(j / sides, t);
+          if (i < rings && j < sides) {
+            const n = i * (sides + 1) + j, m = n + sides + 1;
+            indices.push(n, m, n + 1, m, m + 1, n + 1);
+          }
+        }
+      }
+      const geo = new T.BufferGeometry();
+      geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      return geo;
+    }
+    function makeLimbSegment(parent, material, rStart, rEnd, bulge, sides = 16) {
+      return mesh(makeLimbGeometry(rStart, rEnd, bulge, sides), material, parent);
+    }
+    function placeSegment(segment, a, b) {
+      tempV.subVectors(b, a);
+      const length = tempV.length();
+      segment.position.copy(a).add(b).multiplyScalar(.5);
+      segment.scale.set(1, length, 1);
+      segment.quaternion.setFromUnitVectors(Y_AXIS, tempV.normalize());
+    }
+
+    // ---------- Sky, light, and atmosphere ----------
+    const sunDirection = new T.Vector3(-.46, .48, -.75).normalize();
+    const skyUniforms = {
+      uSun: { value: sunDirection },
+      uTop: { value: new T.Color(0x477f9c) },
+      uHorizon: { value: new T.Color(0xf1c98e) },
+      uGround: { value: new T.Color(0xc89456) }
+    };
+    const sky = new T.Mesh(
+      new T.SphereGeometry(180, 40, 24),
+      new T.ShaderMaterial({
+        side: T.BackSide, depthWrite: false, fog: false,
+        uniforms: skyUniforms,
+        vertexShader: `
+          varying vec3 vWorld;
+          void main() {
+            vec4 world = modelMatrix * vec4(position, 1.0);
+            vWorld = world.xyz;
+            gl_Position = projectionMatrix * viewMatrix * world;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uSun;
+          uniform vec3 uTop;
+          uniform vec3 uHorizon;
+          uniform vec3 uGround;
+          varying vec3 vWorld;
+          float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
+          float noise(vec2 p) {
+            vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+            return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);
+          }
+          void main() {
+            vec3 d = normalize(vWorld);
+            float h = d.y;
+            vec3 col = mix(uHorizon, uTop, smoothstep(0.02, 0.72, h));
+            col = mix(uGround, col, smoothstep(-0.16, 0.035, h));
+            float sd = max(dot(d, uSun), 0.0);
+            col += vec3(1.0, .61, .25) * pow(sd, 18.0) * .24;
+            col += vec3(1.0, .84, .52) * pow(sd, 650.0) * 1.8;
+            float sunDisk = smoothstep(.9993, .99975, sd);
+            col = mix(col, vec3(1.0, .94, .72), sunDisk);
+            if (h > .04) {
+              vec2 cp = d.xz / max(h, .08) * 2.1 + vec2(3.7, 1.2);
+              float n = noise(cp) * .68 + noise(cp * 2.07) * .32;
+              float cloud = smoothstep(.61, .79, n) * smoothstep(.05, .28, h) * (1.0 - smoothstep(.55, .9, h));
+              col = mix(col, vec3(1.0, .89, .71), cloud * .48);
+            }
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `
+      })
+    );
+    scene.add(sky);
+
+    const hemi = new T.HemisphereLight(0xbfd8e4, 0x8a5b2d, 1.55);
+    scene.add(hemi);
+    const sun = new T.DirectionalLight(0xffdfaa, 3.15);
+    sun.position.copy(sunDirection).multiplyScalar(35);
+    sun.castShadow = true;
+    const shadowResolution = lowPower ? 512 : 1024;
+    sun.shadow.mapSize.set(shadowResolution, shadowResolution);
+    sun.shadow.camera.left = -9; sun.shadow.camera.right = 9;
+    sun.shadow.camera.top = 11; sun.shadow.camera.bottom = -6;
+    sun.shadow.camera.near = 1; sun.shadow.camera.far = 80;
+    sun.shadow.normalBias = .035;
+    sun.shadow.bias = -.00018;
+    sun.shadow.radius = 3;
+    sun.target.position.set(0, 2.8, 0);
+    scene.add(sun, sun.target);
+    const fill = new T.DirectionalLight(0x9fc5d6, .48);
+    fill.position.set(9, 8, 12);
+    scene.add(fill);
+
+    // ---------- Ground and distant landscape ----------
+    const groundMat = new T.MeshLambertMaterial({ map: makeGroundTexture(), color: 0xd8b577 });
+    const ground = mesh(new T.CircleGeometry(115, 96), groundMat, scene, [0, -.025, 0], null, [-Math.PI / 2, 0, 0]);
+    ground.castShadow = false;
+
+    function makeRidge(z, color, base, amplitude, seed) {
+      const random = mulberry32(seed);
+      const shape = new T.Shape();
+      shape.moveTo(-110, -4);
+      for (let x = -110; x <= 110; x += 5) {
+        const y = base + Math.sin(x * .053 + seed) * amplitude + Math.sin(x * .127 + 1.7) * amplitude * .34 + random() * amplitude * .32;
+        shape.lineTo(x, y);
+      }
+      shape.lineTo(110, -4); shape.closePath();
+      const m = new T.Mesh(new T.ShapeGeometry(shape), new T.MeshBasicMaterial({ color, fog: true, side: T.DoubleSide }));
+      m.position.set(0, 0, z);
+      scene.add(m);
+    }
+    makeRidge(-84, 0x9a9d8d, 7.5, 3.2, 12);
+    makeRidge(-66, 0x9b9275, 4.6, 2.4, 31);
+    makeRidge(-52, 0x9e855b, 2.2, 1.4, 73);
+
+    // Scattered acacias, built from tapered branches and flat crowns.
+    const barkMat = new T.MeshLambertMaterial({ color: 0x57432d });
+    const leafMats = [
+      new T.MeshLambertMaterial({ color: 0x465334 }),
+      new T.MeshLambertMaterial({ color: 0x58623a }),
+      new T.MeshLambertMaterial({ color: 0x38472f })
+    ];
+    const crownGeo = new T.IcosahedronGeometry(1, 1);
+    const branchGeo = new T.CylinderGeometry(.58, 1, 1, 8, 1, false);
+    const branchMatrices = [];
+    const crownMatrices = [[], [], []];
+    const treeDummy = new T.Object3D();
+    const treeDirection = new T.Vector3();
+    function addBranch(a, b, radius, treeMatrix) {
+      treeDirection.set(b[0]-a[0], b[1]-a[1], b[2]-a[2]);
+      const length = treeDirection.length();
+      treeDummy.position.set((a[0]+b[0])/2, (a[1]+b[1])/2, (a[2]+b[2])/2);
+      treeDummy.quaternion.setFromUnitVectors(Y_AXIS, treeDirection.normalize());
+      treeDummy.scale.set(radius, length, radius);
+      treeDummy.updateMatrix();
+      branchMatrices.push(treeMatrix.clone().multiply(treeDummy.matrix));
+    }
+    function createAcacia(x, z, scale, seed) {
+      const random = mulberry32(seed);
+      const treeMatrix = new T.Matrix4().compose(
+        new T.Vector3(x, 0, z), new T.Quaternion(), new T.Vector3(scale, scale, scale)
+      );
+      addBranch([0,0,0], [.15,2.7,.05], .28, treeMatrix);
+      addBranch([.15,2.7,.05], [-.25,3.7,.1], .15, treeMatrix);
+      const crowns = [];
+      for (let i = 0; i < 7; i++) {
+        const a = i / 7 * Math.PI * 2 + random() * .45;
+        const reach = 1.5 + random() * 1.4;
+        const end = [Math.cos(a) * reach, 3.8 + random() * .9, Math.sin(a) * reach * .68];
+        addBranch([.1,2.45 + random()*.4,0], end, .095, treeMatrix);
+        crowns.push(end);
+        const sub = [end[0] * 1.15, end[1] + .15, end[2] * 1.15];
+        addBranch([end[0]*.72,end[1]-.25,end[2]*.72], sub, .045, treeMatrix);
+        crowns.push(sub);
+      }
+      crowns.forEach((p, i) => {
+        treeDummy.position.set(p[0], p[1] + range(-.05,.18), p[2]);
+        treeDummy.rotation.set(range(-.08,.08), range(0,Math.PI), range(-.06,.06));
+        treeDummy.scale.set(range(1.25, 2.05), range(.28, .48), range(.85, 1.35));
+        treeDummy.updateMatrix();
+        crownMatrices[i % 3].push(treeMatrix.clone().multiply(treeDummy.matrix));
+      });
+    }
+    createAcacia(-13, -15, 1.2, 11);
+    createAcacia(16, -21, 1.05, 22);
+    createAcacia(-26, -31, 1.5, 33);
+    createAcacia(29, -38, 1.4, 44);
+    createAcacia(3, -43, .95, 55);
+    createAcacia(-38, -8, 1.25, 66);
+    createAcacia(39, -7, 1.1, 77);
+    createAcacia(-8, -49, 1.35, 88);
+    const branches = new T.InstancedMesh(branchGeo, barkMat, branchMatrices.length);
+    branchMatrices.forEach((matrix, i) => branches.setMatrixAt(i, matrix));
+    branches.castShadow = branches.receiveShadow = true;
+    branches.instanceMatrix.needsUpdate = true;
+    branches.frustumCulled = false;
+    scene.add(branches);
+    crownMatrices.forEach((matrices, materialIndex) => {
+      const crowns = new T.InstancedMesh(crownGeo, leafMats[materialIndex], matrices.length);
+      matrices.forEach((matrix, i) => crowns.setMatrixAt(i, matrix));
+      crowns.castShadow = crowns.receiveShadow = true;
+      crowns.instanceMatrix.needsUpdate = true;
+      crowns.frustumCulled = false;
+      scene.add(crowns);
+    });
+
+    // Rocks and a termite mound add scale without stealing focus.
+    const rockMat = new T.MeshLambertMaterial({ color: 0x89775d, flatShading: true });
+    const rockGeo = new T.DodecahedronGeometry(1, 0);
+    [[-5.8, .18, 2.8, .42], [7.4, .12, -4.2, .3], [-9, .22, -6, .55], [4.7, .15, 4.8, .34], [12, .25, 3, .6]].forEach(([x,y,z,s]) => {
+      mesh(rockGeo, rockMat, scene, [x,y,z], [s*1.4,s*.7,s], [range(-.2,.2),range(0,6),range(-.2,.2)]);
+    });
+    const moundMat = new T.MeshLambertMaterial({ color: 0x9a6840, flatShading: true });
+    mesh(new T.ConeGeometry(.75, 2.1, 9, 4), moundMat, scene, [-8, 1.02, -10], [1, 1, .82], [0, .4, -.05]);
+
+    // Wind-animated instanced grass.
+    const windUniform = { value: 0 };
+    const bladeGeo = new T.BufferGeometry();
+    const bladeVertices = [];
+    for (let k = 0; k < 2; k++) {
+      const a = k * Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a);
+      const w = .055;
+      bladeVertices.push(-w*ca,0,-w*sa, w*ca,0,w*sa, .022*ca,1,.022*sa);
+    }
+    bladeGeo.setAttribute('position', new T.Float32BufferAttribute(bladeVertices, 3));
+    bladeGeo.computeVertexNormals();
+    const grassMat = new T.MeshLambertMaterial({ color: 0xffffff, side: T.DoubleSide });
+    grassMat.onBeforeCompile = shader => {
+      shader.uniforms.uTime = windUniform;
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;');
+      shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        float phase = instanceMatrix[3].x * .38 + instanceMatrix[3].z * .29;
+        float gust = sin(uTime * 1.45 + phase) * .65 + sin(uTime * 2.31 + phase * 1.7) * .35;
+        transformed.x += gust * position.y * position.y * .16;
+        transformed.z += cos(uTime * 1.1 + phase * .8) * position.y * position.y * .055;
+      `);
+    };
+    const grassCount = lowPower ? 4500 : 8500;
+    const grass = new T.InstancedMesh(bladeGeo, grassMat, grassCount);
+    grass.receiveShadow = false;
+    grass.castShadow = false;
+    const dummy = new T.Object3D();
+    const grassColor = new T.Color();
+    for (let i = 0; i < grassCount; i++) {
+      const angle = range(0, Math.PI * 2);
+      const radius = Math.sqrt(rand()) * 58;
+      let x = Math.cos(angle) * radius, z = Math.sin(angle) * radius;
+      if (radius < 3.2) { x *= 1.7; z *= 1.7; }
+      const h = range(.16, .62) * (radius < 8 ? .72 : 1);
+      dummy.position.set(x, 0, z);
+      dummy.rotation.set(0, range(0, Math.PI * 2), range(-.08,.08));
+      dummy.scale.set(range(.7,1.5), h, range(.7,1.5));
+      dummy.updateMatrix();
+      grass.setMatrixAt(i, dummy.matrix);
+      grassColor.setHSL(range(.095,.14), range(.34,.56), range(.27,.43));
+      grass.setColorAt(i, grassColor);
+    }
+    grass.instanceMatrix.needsUpdate = true;
+    if (grass.instanceColor) grass.instanceColor.needsUpdate = true;
+    grass.frustumCulled = false;
+    scene.add(grass);
+
+    // ---------- The giraffe ----------
+    const giraffe = new T.Group();
+    scene.add(giraffe);
+    const body = new T.Group();
+    body.position.set(0, 3.43, 0);
+    giraffe.add(body);
+
+    // One continuous, subtly asymmetric barrel rather than intersecting primitives.
+    const bodyGeo = new T.SphereGeometry(1, 64, 40);
+    const bp = bodyGeo.attributes.position;
+    for (let i = 0; i < bp.count; i++) {
+      const x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i);
+      const width = .72 * (1 - .075 * x);
+      const py = y * .81 + .085 * x - .055 * x * x + .055 * Math.exp(-Math.pow((x - .62) * 2.2, 2)) * (1 - Math.abs(y));
+      bp.setXYZ(i, x * 1.67, py, z * width);
+    }
+    bodyGeo.computeVertexNormals();
+    mesh(bodyGeo, coatMat, body);
+
+    // Chest and belly are integrated with soft, low-contrast forms.
+    ellipsoid(body, coatMat, [1.02, -.05, 0], [.68, .72, .64], [0,0,-.08]);
+    ellipsoid(body, creamMat, [.15, -.52, 0], [1.13, .31, .59]);
+
+    const neck = new T.Group();
+    neck.position.set(1.04, .53, 0);
+    body.add(neck);
+    const neckPoints = [[0,0,0],[.08,.58,0],[.15,1.18,0],[.28,1.82,0],[.43,2.42,0],[.46,2.76,0]];
+    const neckData = makeTaperedTube(neckPoints, [.47,.39,.31,.265,.235,.225], 22, 58);
+    mesh(neckData.geometry, neckMat, neck);
+    // A darker mane runs along the rear edge of the neck.
+    const neckRestPositions = new Float32Array(neckData.geometry.attributes.position.array);
+    const maneTufts = [];
+    for (let i = 1; i < 23; i++) {
+      const t = i / 24;
+      const p = neckData.curve.getPointAt(t);
+      const ri = t * 4, r0 = Math.floor(ri), r1 = Math.min(4, r0 + 1);
+      const radius = lerp([.47,.39,.31,.265,.235][r0], [.47,.39,.31,.265,.235][r1], ri-r0);
+      const x = p.x - radius * .9;
+      const tuft = mesh(new T.ConeGeometry(.065, .17 + (1-t)*.05, 5), maneMat, neck,
+        [x, p.y, 0], [1,1,1], [0,0,1.18]);
+      tuft.castShadow = true;
+      maneTufts.push({ mesh: tuft, x, y: p.y, t });
+    }
+    for (let i = 0; i < 10; i++) {
+      const x = -1.35 + i * .26;
+      const y = .77 - .06 * Math.pow((x + .1), 2);
+      mesh(new T.ConeGeometry(.052, .15, 5), maneMat, body, [x,y,0], null, [0,0,-.45]);
+    }
+
+    const head = new T.Group();
+    head.position.set(.46, 2.76, 0);
+    neck.add(head);
+    ellipsoid(head, headMat, [.15,.035,0], [.44,.275,.235], [0,0,-.13]);
+    ellipsoid(head, headMat, [.53,-.075,0], [.35,.185,.195], [0,0,-.16]);
+    ellipsoid(head, creamMat, [.5,-.205,0], [.33,.095,.17], [0,0,-.1]);
+    ellipsoid(head, noseMat, [.82,-.115,0], [.125,.135,.178], [0,0,-.1]);
+
+    // Eyes, nostrils, and a fine mouth line on both sides. Eye groups allow a natural blink.
+    const eyeGroups = [], earPivots = [];
+    for (const side of [-1, 1]) {
+      const eye = new T.Group();
+      eye.position.set(.29, .115, side * .215);
+      head.add(eye);
+      ellipsoid(eye, darkMat, [0,0,0], [.085,.062,.029]);
+      ellipsoid(eye, eyeMat, [.015,.005,side*.022], [.049,.047,.024]);
+      ellipsoid(eye, irisMat, [.027,.007,side*.039], [.026,.029,.009]);
+      ellipsoid(eye, eyeMat, [.036,.011,side*.046], [.012,.019,.005]);
+      ellipsoid(eye, new T.MeshBasicMaterial({ color: 0xfff4d2 }), [.04,.024,side*.049], [.006,.008,.003]);
+      eyeGroups.push(eye);
+      ellipsoid(head, darkMat, [.81,-.085,side*.148], [.041,.025,.013], [0,0,-.2]);
+      const mouthCurve = new T.CatmullRomCurve3([
+        new T.Vector3(.43,-.17,side*.177), new T.Vector3(.66,-.19,side*.175), new T.Vector3(.86,-.165,side*.142)
+      ]);
+      mesh(new T.TubeGeometry(mouthCurve, 12, .009, 5, false), darkMat, head);
+
+      const earPivot = new T.Group();
+      earPivot.position.set(-.035, .25, side * .22);
+      earPivot.userData.side = side;
+      head.add(earPivot);
+      const ear = ellipsoid(earPivot, headMat, [0,.03,side*.05], [.255,.072,.12], [side*.22,side*.42,-.28]);
+      const inner = ellipsoid(earPivot, innerEarMat, [.015,.042,side*.065], [.18,.026,.078], [side*.22,side*.42,-.28]);
+      ear.castShadow = inner.castShadow = true;
+      earPivots.push(earPivot);
+
+      const horn = mesh(new T.CylinderGeometry(.04,.052,.38,10), headMat, head, [-.055,.43,side*.13], null, [side*.13,0,.04]);
+      ellipsoid(head, maneMat, [-.064,.625,side*.155], [.073,.079,.073]);
+      horn.castShadow = true;
+    }
+
+    // Tail with a dark terminal tuft.
+    const tail = new T.Group();
+    tail.position.set(-1.56, .24, 0);
+    body.add(tail);
+    const tailCurve = new T.CatmullRomCurve3([
+      new T.Vector3(0,0,0), new T.Vector3(-.28,-.35,.02), new T.Vector3(-.38,-.88,.06), new T.Vector3(-.29,-1.35,.1)
+    ]);
+    mesh(new T.TubeGeometry(tailCurve, 22, .033, 7, false), legMat, tail);
+    ellipsoid(tail, maneMat, [-.29,-1.43,.1], [.062,.19,.062], [0,0,.18]);
+    for (let i = 0; i < 11; i++) {
+      const a = i / 11 * Math.PI * 2;
+      mesh(new T.ConeGeometry(.018, .31 + rand() * .1, 5), maneMat, tail,
+        [-.29 + Math.cos(a) * .045, -1.47 + range(-.035,.035), .1 + Math.sin(a) * .045],
+        null, [Math.sin(a) * .13, Math.cos(a) * .13, Math.PI + .18 + range(-.12,.12)]);
+    }
+
+    // A height-weighted bend gives the neck a supple, continuous motion while
+    // keeping the head and every mane tuft exactly attached to the surface.
+    function neckBend(x, y, z, bendZ, bendX, out) {
+      const h = T.MathUtils.clamp(y / 2.76, 0, 1);
+      const weight = h * h * (3 - 2 * h);
+      const az = bendZ * weight, ax = bendX * weight;
+      const cz = Math.cos(az), sz = Math.sin(az), cx = Math.cos(ax), sx = Math.sin(ax);
+      const rx = x * cz - y * sz;
+      const ry = x * sz + y * cz;
+      out.set(rx, ry * cx - z * sx, ry * sx + z * cx);
+      return out;
+    }
+    const neckDeformTemp = new T.Vector3();
+    function updateNeckFlex(bendZ, bendX) {
+      const attr = neckData.geometry.attributes.position;
+      for (let i = 0; i < attr.count; i++) {
+        const j = i * 3;
+        neckBend(neckRestPositions[j], neckRestPositions[j+1], neckRestPositions[j+2], bendZ, bendX, neckDeformTemp);
+        attr.setXYZ(i, neckDeformTemp.x, neckDeformTemp.y, neckDeformTemp.z);
+      }
+      attr.needsUpdate = true;
+      for (const tuft of maneTufts) {
+        neckBend(tuft.x, tuft.y, 0, bendZ, bendX, neckDeformTemp);
+        tuft.mesh.position.copy(neckDeformTemp);
+        tuft.mesh.rotation.z = 1.18 + bendZ * tuft.t;
+      }
+      neckBend(.46, 2.76, 0, bendZ, bendX, head.position);
+    }
+
+    class Leg {
+      constructor(name, hip, front, side, offset) {
+        this.name = name; this.front = front; this.side = side; this.offset = offset;
+        this.hipLocal = new T.Vector3(...hip);
+        this.upperLength = front ? .86 : .92;
+        this.lowerLength = front ? 1.44 : 1.38;
+        this.bend = front ? -1 : 1;
+        this.group = new T.Group();
+        giraffe.add(this.group);
+        this.upper = makeLimbSegment(this.group, legMat, front ? .205 : .24, .125, front ? .18 : .23, 16);
+        this.lower = makeLimbSegment(this.group, legMat, .122, .083, .09, 14);
+        this.cannon = makeLimbSegment(this.group, legMat, .077, .061, .045, 12);
+        this.pastern = makeSegment(this.group, legMat, .074, .063, 12);
+        this.knee = ellipsoid(this.group, legMat, [0,0,0], [.145,.16,.14]);
+        this.carpus = ellipsoid(this.group, legMat, [0,0,0], [.105,.12,.10]);
+        this.ankle = ellipsoid(this.group, legMat, [0,0,0], [.09,.105,.087]);
+        this.hipJoint = ellipsoid(this.group, coatMat, [0,0,0], front ? [.25,.36,.25] : [.31,.38,.27]);
+        this.hoof = new T.Group();
+        this.group.add(this.hoof);
+        const hoofGeo = new T.CylinderGeometry(.092, .119, .17, 8, 1, false);
+        for (const z of [-.052,.052]) {
+          mesh(hoofGeo, hoofMat, this.hoof, [.04,-.04,z], [1.35,1,.55], [0,0,-.06]);
+        }
+        // Two small dewclaws sit just behind the fetlock.
+        this.dewclaws = [];
+        for (const z of [-.062,.062]) {
+          this.dewclaws.push(ellipsoid(this.group, hoofMat, [0,0,0], [.028,.035,.025]));
+        }
+        this.foot = new T.Vector3();
+        this.lastStance = null;
+        this.hip = new T.Vector3();
+        this.kneePos = new T.Vector3();
+        this.lowerTarget = new T.Vector3();
+        this.anklePos = new T.Vector3();
+      }
+      update(time, walking, stride, lift) {
+        this.hip.copy(this.hipLocal).applyMatrix4(body.matrix);
+        const p = ((time + this.offset) % 1 + 1) % 1;
+        const duty = .64;
+        const stance = p < duty;
+        if (walking && stance && this.lastStance === false) spawnFootDust(this.foot.x, this.foot.z);
+        this.lastStance = stance;
+        let x, y = 0, pitch = 0;
+        if (stance) {
+          const t = p / duty;
+          x = lerp(stride * .5, -stride * .5, t);
+        } else {
+          const t = (p - duty) / (1 - duty);
+          const e = smooth(t);
+          x = lerp(-stride * .5, stride * .5, e);
+          y = Math.sin(Math.PI * t) * lift;
+          pitch = -.3 * Math.sin(Math.PI * t);
+        }
+        this.foot.set(this.hip.x + x, .125 + y, this.hip.z);
+        this.anklePos.set(this.foot.x - .055, this.foot.y + .205, this.foot.z);
+        // The carpus/hock stays above the fetlock, producing a vertical cannon bone
+        // and the characteristic angled hind-leg silhouette.
+        this.lowerTarget.set(this.foot.x + (this.front ? .015 : -.13), this.foot.y + .875, this.foot.z);
+        const dx = this.lowerTarget.x - this.hip.x;
+        const dy = this.lowerTarget.y - this.hip.y;
+        const rawDistance = Math.hypot(dx,dy) || 1;
+        const d = Math.max(.001, Math.min(rawDistance, this.upperLength + this.lowerLength - .002));
+        const nx = dx / rawDistance, ny = dy / rawDistance;
+        const along = (this.upperLength*this.upperLength - this.lowerLength*this.lowerLength + d*d) / (2*d);
+        const height = Math.sqrt(Math.max(0, this.upperLength*this.upperLength - along*along));
+        this.kneePos.set(
+          this.hip.x + nx*along - ny*height*this.bend,
+          this.hip.y + ny*along + nx*height*this.bend,
+          this.hip.z
+        );
+        placeSegment(this.upper, this.hip, this.kneePos);
+        placeSegment(this.lower, this.kneePos, this.lowerTarget);
+        placeSegment(this.cannon, this.lowerTarget, this.anklePos);
+        placeSegment(this.pastern, this.anklePos, this.foot);
+        this.knee.position.copy(this.kneePos);
+        this.carpus.position.copy(this.lowerTarget);
+        this.ankle.position.copy(this.anklePos);
+        this.hipJoint.position.copy(this.hip);
+        this.hoof.position.copy(this.foot);
+        this.hoof.rotation.z = pitch;
+        this.dewclaws[0].position.set(this.anklePos.x - .075, this.anklePos.y + .045, this.anklePos.z - .062);
+        this.dewclaws[1].position.set(this.anklePos.x - .075, this.anklePos.y + .045, this.anklePos.z + .062);
+      }
+    }
+    const legs = [
+      new Leg('LF', [1.02,-.18,.49], true, 1, 0),
+      new Leg('LH', [-1.12,-.2,.49], false, 1, .12),
+      new Leg('RF', [1.02,-.18,-.49], true, -1, .5),
+      new Leg('RH', [-1.12,-.2,-.49], false, -1, .62)
+    ];
+
+    // Soft contact shadows ground the animal even on low-end shadow settings.
+    const shadowCanvas = document.createElement('canvas');
+    shadowCanvas.width = shadowCanvas.height = 128;
+    const sctx = shadowCanvas.getContext('2d');
+    const grad = sctx.createRadialGradient(64,64,4,64,64,62);
+    grad.addColorStop(0,'rgba(44,29,12,.35)'); grad.addColorStop(.5,'rgba(44,29,12,.16)'); grad.addColorStop(1,'rgba(44,29,12,0)');
+    sctx.fillStyle = grad; sctx.fillRect(0,0,128,128);
+    const contact = new T.Mesh(new T.PlaneGeometry(5.2,2.8), new T.MeshBasicMaterial({
+      map: new T.CanvasTexture(shadowCanvas), transparent: true, depthWrite: false, opacity: .7
+    }));
+    contact.rotation.x = -Math.PI/2; contact.position.y = .006; scene.add(contact);
+
+    // Dust drifting through the warm light.
+    const dustCount = 170;
+    const dustPositions = new Float32Array(dustCount * 3);
+    const dustSeeds = [];
+    for (let i = 0; i < dustCount; i++) {
+      dustSeeds.push({ x: range(-9,9), y: range(.3,6.5), z: range(-7,7), phase: range(0,Math.PI*2), speed: range(.08,.24) });
+    }
+    const dustGeo = new T.BufferGeometry();
+    dustGeo.setAttribute('position', new T.BufferAttribute(dustPositions,3));
+    const dust = new T.Points(dustGeo, new T.PointsMaterial({
+      color: 0xffe0a0, size: .035, transparent: true, opacity: .38, depthWrite: false, sizeAttenuation: true
+    }));
+    scene.add(dust);
+
+    // Small, short-lived puffs mark each footfall.
+    const footDustCount = 110;
+    const footDustPositions = new Float32Array(footDustCount * 3);
+    const footDustVelocity = new Float32Array(footDustCount * 3);
+    const footDustLife = new Float32Array(footDustCount);
+    let footDustCursor = 0;
+    for (let i = 0; i < footDustCount; i++) footDustPositions[i*3+1] = -100;
+    const puffCanvas = document.createElement('canvas');
+    puffCanvas.width = puffCanvas.height = 64;
+    const pctx = puffCanvas.getContext('2d');
+    const puffGradient = pctx.createRadialGradient(32,32,1,32,32,31);
+    puffGradient.addColorStop(0,'rgba(255,255,255,.7)');
+    puffGradient.addColorStop(.35,'rgba(255,255,255,.3)');
+    puffGradient.addColorStop(1,'rgba(255,255,255,0)');
+    pctx.fillStyle = puffGradient; pctx.fillRect(0,0,64,64);
+    const footDustGeo = new T.BufferGeometry();
+    footDustGeo.setAttribute('position', new T.BufferAttribute(footDustPositions,3));
+    const footDust = new T.Points(footDustGeo, new T.PointsMaterial({
+      map: new T.CanvasTexture(puffCanvas), color: 0xd8b57b, size: .32,
+      transparent: true, opacity: .26, depthWrite: false, sizeAttenuation: true
+    }));
+    footDust.frustumCulled = false;
+    scene.add(footDust);
+    function spawnFootDust(x, z) {
+      for (let n = 0; n < 9; n++) {
+        const i = footDustCursor++ % footDustCount;
+        footDustPositions[i*3] = x + range(-.11,.11);
+        footDustPositions[i*3+1] = .07;
+        footDustPositions[i*3+2] = z + range(-.09,.09);
+        footDustVelocity[i*3] = range(-.16,.16) - .08;
+        footDustVelocity[i*3+1] = range(.12,.32);
+        footDustVelocity[i*3+2] = range(-.12,.12);
+        footDustLife[i] = range(.55,1.05);
+      }
+    }
+
+    // A few distant birds make the sky feel inhabited.
+    const birds = new T.Group();
+    scene.add(birds);
+    const birdMat = new T.LineBasicMaterial({ color: 0x4d4c3f, transparent: true, opacity: .6 });
+    for (let i = 0; i < 7; i++) {
+      const geo = new T.BufferGeometry().setFromPoints([
+        new T.Vector3(-.28,0,0), new T.Vector3(0,.1,0), new T.Vector3(.28,0,0)
+      ]);
+      const bird = new T.Line(geo, birdMat);
+      bird.position.set(range(-24,18), range(13,20), range(-45,-28));
+      bird.scale.setScalar(range(.55,1.1));
+      bird.userData.phase = range(0,6.28);
+      birds.add(bird);
+    }
+
+    // ---------- Camera and interaction ----------
+    const orbit = {
+      yaw: .72, pitch: .19, distance: 16.8,
+      targetYaw: .72, targetPitch: .19, targetDistance: 16.8,
+      target: new T.Vector3(.25, 3.72, 0),
+      auto: false, dragging: false, lastX: 0, lastY: 0
+    };
+    function resetCamera() {
+      orbit.targetYaw = .72; orbit.targetPitch = .19; orbit.targetDistance = window.innerWidth < 700 ? 21.5 : 16.8;
+      orbit.auto = false;
+      document.getElementById('orbitBtn').classList.remove('active');
+      document.getElementById('orbitBtn').setAttribute('aria-pressed','false');
+    }
+    function updateCamera(dt) {
+      if (orbit.auto && !orbit.dragging) orbit.targetYaw += dt * .075;
+      const damping = 1 - Math.exp(-dt * 7);
+      orbit.yaw = lerp(orbit.yaw, orbit.targetYaw, damping);
+      orbit.pitch = lerp(orbit.pitch, orbit.targetPitch, damping);
+      orbit.distance = lerp(orbit.distance, orbit.targetDistance, damping);
+      const horizontal = Math.cos(orbit.pitch) * orbit.distance;
+      camera.position.set(
+        orbit.target.x + Math.sin(orbit.yaw) * horizontal,
+        orbit.target.y + Math.sin(orbit.pitch) * orbit.distance,
+        orbit.target.z + Math.cos(orbit.yaw) * horizontal
+      );
+      camera.lookAt(orbit.target);
+    }
+    const canvas = renderer.domElement;
+    canvas.addEventListener('webglcontextlost', e => {
+      e.preventDefault();
+      fail('The graphics context was interrupted. Reload this page to return to the savanna.');
+    });
+    const pointers = new Map();
+    let pinchStart = 0, pinchDistance = 0;
+    canvas.addEventListener('pointerdown', e => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      orbit.dragging = true; orbit.lastX = e.clientX; orbit.lastY = e.clientY;
+      canvas.classList.add('dragging'); canvas.setPointerCapture(e.pointerId);
+      if (pointers.size === 2) {
+        const [a,b] = [...pointers.values()];
+        pinchStart = Math.hypot(a.x-b.x,a.y-b.y);
+        pinchDistance = orbit.targetDistance;
+      }
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (!pointers.has(e.pointerId)) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 2) {
+        const [a,b] = [...pointers.values()];
+        const distance = Math.max(20, Math.hypot(a.x-b.x,a.y-b.y));
+        orbit.targetDistance = T.MathUtils.clamp(pinchDistance * pinchStart / distance, 8.5, 31);
+        return;
+      }
+      if (!orbit.dragging) return;
+      const dx = e.clientX - orbit.lastX, dy = e.clientY - orbit.lastY;
+      orbit.targetYaw -= dx * .005;
+      orbit.targetPitch = T.MathUtils.clamp(orbit.targetPitch + dy * .0035, -.04, .72);
+      orbit.lastX = e.clientX; orbit.lastY = e.clientY;
+    });
+    function endDrag(e) {
+      pointers.delete(e.pointerId);
+      orbit.dragging = pointers.size > 0;
+      if (pointers.size === 1) {
+        const remaining = [...pointers.values()][0];
+        orbit.lastX = remaining.x; orbit.lastY = remaining.y;
+      }
+      if (!orbit.dragging) canvas.classList.remove('dragging');
+      if (e && canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+    }
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      orbit.targetDistance = T.MathUtils.clamp(orbit.targetDistance + e.deltaY * .012, 8.5, 31);
+    }, { passive: false });
+    canvas.addEventListener('dblclick', resetCamera);
+
+    let walking = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let walkSpeed = 1;
+    let walkTime = .17;
+    const walkBtn = document.getElementById('walkBtn');
+    const walkLabel = document.getElementById('walkLabel');
+    const walkIcon = document.getElementById('walkIcon');
+    const orbitBtn = document.getElementById('orbitBtn');
+    function setWalking(value) {
+      walking = value;
+      walkLabel.textContent = walking ? 'Pause' : 'Walk';
+      walkBtn.setAttribute('aria-label', walking ? 'Pause walking' : 'Start walking');
+      walkIcon.innerHTML = walking ? '<path d="M5.5 3.5v9M10.5 3.5v9"/>' : '<path d="M5 3.2 12.3 8 5 12.8Z"/>';
+      document.getElementById('liveText').textContent = walking ? 'Living study' : 'Quiet study';
+    }
+    walkBtn.addEventListener('click', () => setWalking(!walking));
+    orbitBtn.addEventListener('click', () => {
+      orbit.auto = !orbit.auto;
+      orbitBtn.classList.toggle('active', orbit.auto);
+      orbitBtn.setAttribute('aria-pressed', String(orbit.auto));
+    });
+    document.getElementById('resetBtn').addEventListener('click', resetCamera);
+    document.getElementById('speed').addEventListener('input', e => { walkSpeed = parseFloat(e.target.value); });
+    window.addEventListener('keydown', e => {
+      if (e.target && /INPUT|BUTTON/.test(e.target.tagName)) return;
+      if (e.code === 'Space') { e.preventDefault(); setWalking(!walking); }
+      if (e.key.toLowerCase() === 'r') resetCamera();
+      if (e.key.toLowerCase() === 'c') orbitBtn.click();
+    });
+    let mobileFraming = window.innerWidth < 700;
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelRatioCap));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      const nextMobileFraming = window.innerWidth < 700;
+      if (nextMobileFraming !== mobileFraming) {
+        mobileFraming = nextMobileFraming;
+        resetCamera();
+      }
+    });
+
+    // ---------- Animation ----------
+    let elapsed = 0;
+    let firstFrame = true;
+    let frameCounter = 0;
+    let motionBlend = walking ? 1 : 0;
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), .05);
+      elapsed += dt;
+      if (walking) walkTime += dt * walkSpeed / 2.35;
+      motionBlend = lerp(motionBlend, walking ? 1 : 0, 1 - Math.exp(-dt * 6));
+      windUniform.value = elapsed;
+
+      const cycle = walkTime * Math.PI * 2;
+      const pace = motionBlend;
+      body.position.y = 3.43 + Math.cos(cycle * 2) * .038 * pace + Math.sin(elapsed * 1.5) * .008;
+      body.scale.y = 1 + Math.sin(elapsed * 1.5) * .004;
+      body.rotation.x = Math.sin(cycle) * .024 * pace;
+      body.rotation.z = Math.cos(cycle * 2 + .4) * .011 * pace;
+      body.rotation.y = Math.sin(cycle) * .009 * pace;
+      const neckFlexZ = Math.sin(cycle + .7) * .034 * pace + Math.sin(elapsed * .72) * .012;
+      const neckFlexX = Math.sin(cycle * .5) * .024 * pace;
+      neck.rotation.z = -.012 + Math.sin(cycle + .7) * .007 * pace;
+      neck.rotation.x = Math.sin(cycle * .5) * .006 * pace;
+      updateNeckFlex(neckFlexZ, neckFlexX);
+      head.rotation.z = Math.sin(cycle + 1.4) * .026 * pace + Math.sin(elapsed * .9) * .012 + neckFlexZ;
+      head.rotation.x = neckFlexX;
+      head.rotation.y = Math.sin(elapsed * .37) * .045;
+      tail.rotation.x = Math.sin(elapsed * 1.6) * .17;
+      tail.rotation.z = Math.sin(elapsed * 1.05 + .8) * .12;
+      // A slow blink and asymmetric ear flicks keep the animal alert.
+      const blinkPhase = elapsed % 6.4;
+      const blink = blinkPhase > 6.12 ? Math.sin((blinkPhase - 6.12) / .28 * Math.PI) : 0;
+      eyeGroups.forEach(eye => { eye.scale.y = 1 - blink * .92; });
+      earPivots.forEach((ear, i) => {
+        const flick = Math.pow(Math.max(0, Math.sin(elapsed * (.53 + i * .07) + 2.1 + i * 1.8)), 18);
+        ear.rotation.x = ear.userData.side * flick * .42;
+        ear.rotation.z = flick * .12;
+      });
+
+      body.updateMatrix();
+      for (const leg of legs) leg.update(walkTime, walking, .77, .34);
+
+      // The terrain drifts imperceptibly backward to reinforce forward travel.
+      groundMat.map.offset.x = (walkTime * .087) % 1;
+
+      for (let i = 0; i < dustCount; i++) {
+        const d = dustSeeds[i];
+        dustPositions[i*3] = d.x + Math.sin(elapsed*d.speed + d.phase) * .8;
+        dustPositions[i*3+1] = d.y + Math.sin(elapsed*d.speed*.7 + d.phase) * .32;
+        dustPositions[i*3+2] = d.z + Math.cos(elapsed*d.speed*.8 + d.phase) * .6;
+      }
+      dustGeo.attributes.position.needsUpdate = true;
+      for (let i = 0; i < footDustCount; i++) {
+        if (footDustLife[i] <= 0) continue;
+        footDustLife[i] -= dt;
+        if (footDustLife[i] <= 0) {
+          footDustPositions[i*3+1] = -100;
+          continue;
+        }
+        footDustPositions[i*3] += footDustVelocity[i*3] * dt;
+        footDustPositions[i*3+1] += footDustVelocity[i*3+1] * dt;
+        footDustPositions[i*3+2] += footDustVelocity[i*3+2] * dt;
+        footDustVelocity[i*3] *= 1 - dt * .8;
+        footDustVelocity[i*3+1] += dt * .025;
+        footDustVelocity[i*3+2] *= 1 - dt * .8;
+      }
+      footDustGeo.attributes.position.needsUpdate = true;
+      birds.children.forEach((bird, i) => {
+        bird.position.x += dt * (.18 + i * .012);
+        if (bird.position.x > 28) bird.position.x = -28;
+        bird.position.y += Math.sin(elapsed * .7 + bird.userData.phase) * dt * .035;
+        bird.rotation.z = Math.sin(elapsed * 2.1 + bird.userData.phase) * .09;
+      });
+
+      updateCamera(dt);
+      renderer.shadowMap.needsUpdate = (frameCounter++ % 2 === 0);
+      renderer.render(scene, camera);
+      if (firstFrame) {
+        firstFrame = false;
+        requestAnimationFrame(() => loading.classList.add('hidden'));
+      }
+    }
+
+    setWalking(walking);
+    resetCamera();
+    orbit.distance = orbit.targetDistance;
+    updateCamera(1);
+    animate();
+  })();
+  </script>
+</body>
+</html>
