@@ -330,3 +330,7 @@ footer.wrap{margin-top:3rem}
 .flegal a{color:var(--muted);text-underline-offset:.2em}
 .flegal a:hover{color:var(--fg)}
 .otag{display:inline-block;margin-left:.3rem;padding:.05rem .45rem;font-size:.68rem;vertical-align:.1em}
+.duby{display:inline-flex;gap:2px;padding:3px;border-radius:99px;background:var(--chip);margin:.3rem 0 .7rem}
+.duby button{font:inherit;font-size:.84rem;font-weight:600;color:var(--muted);background:none;border:0;border-radius:99px;padding:.32rem .85rem;cursor:pointer}
+.duby button[aria-pressed=true]{background:var(--card);color:var(--fg);box-shadow:0 0 0 1px var(--line)}
+.duby button:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
