@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Giraffe — a walking giraffe, built procedurally in Three.js</title>
+<style>
+  :root { --glass: rgba(20, 18, 14, 0.58); --ink: #f3ede2; --dim: rgba(243, 237, 226, 0.6); --accent: #e2a24a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #c9d3dc; font-family: "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: var(--ink); }
+  canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  canvas#view:active { cursor: grabbing; }
+  .panel { position: fixed; background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-radius: 14px; padding: 14px 16px; box-shadow: 0 8px 30px rgba(0,0,0,0.25); font-size: 13px; line-height: 1.45; }
+  #title { top: 16px; left: 16px; max-width: 340px; pointer-events: none; }
+  #title h1 { margin: 0 0 2px; font-size: 22px; letter-spacing: 0.04em; font-weight: 600; }
+  #title .latin { font-style: italic; color: var(--dim); font-size: 13px; }
+  #title .facts { margin-top: 10px; display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 12px; }
+  #title .facts span:nth-child(odd) { color: var(--dim); }
+  #panel { bottom: 16px; left: 16px; width: 300px; }
+  #panel h2 { margin: 0 0 8px; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); font-weight: 600; }
+  .row { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+  .row label { flex: 0 0 92px; color: var(--dim); }
+  .row output { flex: 0 0 54px; text-align: right; font-variant-numeric: tabular-nums; }
+  input[type=range] { flex: 1; accent-color: var(--accent); }
+  .btns { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+  button { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); color: var(--ink); border-radius: 9px; padding: 6px 10px; font-size: 12px; cursor: pointer; }
+  button:hover, button:focus-visible { background: rgba(255,255,255,0.16); outline: none; }
+  button.on { background: var(--accent); color: #1c150a; border-color: transparent; }
+  .switch { display: flex; align-items: center; gap: 8px; margin: 5px 0; cursor: pointer; user-select: none; }
+  .switch input { accent-color: var(--accent); width: 16px; height: 16px; }
+  .switch span { color: var(--dim); }
+  #hud { bottom: 16px; right: 16px; text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; color: var(--dim); min-width: 200px; }
+  #hud b { color: var(--ink); font-weight: 600; }
+  #hint { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); color: var(--dim); font-size: 12px; background: var(--glass); padding: 6px 12px; border-radius: 999px; pointer-events: none; transition: opacity 1s; }
+  #loader { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 30%, #e9d9b4 0%, #b9c6d3 60%, #8ea4bb 100%); color: #2b2419; z-index: 10; transition: opacity 0.8s; }
+  #loader .box { text-align: center; }
+  #loader h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: 0.08em; }
+  #loader .bar { width: 260px; height: 6px; background: rgba(0,0,0,0.15); border-radius: 3px; overflow: hidden; margin: 14px auto; }
+  #loader .bar i { display: block; height: 100%; width: 0; background: #a86a2b; transition: width 0.25s; }
+  #loader .msg { font-size: 13px; color: #4a3f2e; min-height: 1.4em; }
+  #err { position: fixed; inset: 0; display: none; place-items: center; background: #2b2419; color: #f3ede2; text-align: center; padding: 24px; z-index: 20; }
+  #err.show { display: grid; }
+  #hide { position: fixed; top: 16px; right: 16px; padding: 6px 10px; background: var(--glass); border-radius: 10px; }
+  .hidden-ui #title, .hidden-ui #panel, .hidden-ui #hud, .hidden-ui #hint { display: none; }
+  @media (max-width: 760px), (max-height: 520px) {
+    #title { max-width: 230px; padding: 10px 12px; } #title h1 { font-size: 17px; } #title .facts { display: none; }
+    #panel { width: calc(100% - 32px); left: 16px; bottom: 16px; padding: 10px 12px; }
+    #hud { display: none; } #hint { display: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="loader"><div class="box"><h1>GIRAFFE</h1><div class="msg" id="loadmsg">Preparing…</div><div class="bar"><i id="loadbar"></i></div><div class="msg" style="opacity:.7">Procedural model · no asset files</div></div></div>
+<div id="err"><div><h2>WebGL is not available</h2><p>This page needs a browser with WebGL 2 enabled. Please open it in a recent Chrome, Edge, Firefox or Safari.</p></div></div>
+<header id="title" class="panel">
+  <h1>GIRAFFE</h1>
+  <div class="latin">Giraffa camelopardalis · reticulated</div>
+  <div class="facts">
+    <span>Height at withers</span><span>3.1 m</span>
+    <span>Full height, ossicones</span><span>4.9 m</span>
+    <span>Leg length</span><span>≈ 2.1 m</span>
+    <span>Walking speed</span><span>≈ 1 m/s</span>
+    <span>Stride</span><span id="fact-stride">1.4 m</span>
+  </div>
+</header>
+<button id="hide" class="panel" title="Hide interface (H)">Hide UI</button>
+<aside id="panel" class="panel">
+  <h2>Controls</h2>
+  <div class="row"><label for="speed">Walk speed</label><input id="speed" type="range" min="0" max="2.2" step="0.05" value="1.0"><output id="speedo">1.00 m/s</output></div>
+  <div class="row"><label for="sun">Sun</label><input id="sun" type="range" min="0.02" max="0.98" step="0.01" value="0.72"><output id="suno">15:30</output></div>
+  <div class="btns" id="views">
+    <button data-cam="portrait" class="on">Portrait</button><button data-cam="side">Side</button><button data-cam="face">Face</button><button data-cam="low">Low angle</button><button data-cam="wide">Wide</button>
+  </div>
+  <label class="switch"><input id="follow" type="checkbox" checked><span>Follow the giraffe</span></label>
+  <label class="switch"><input id="tour" type="checkbox" checked><span>Auto tour when idle</span></label>
+  <label class="switch"><input id="grid" type="checkbox"><span>Grid · 1 m squares</span></label>
+  <label class="switch"><input id="ruler" type="checkbox"><span>Height ruler</span></label>
+  <label class="switch"><input id="pause" type="checkbox"><span>Stand still (Space)</span></label>
+</aside>
+<div id="hud" class="panel"><div><b id="fps">–</b> fps · <b id="calls">–</b> draw calls · <b id="tris">–</b> triangles</div><div id="quality">–</div><div>Giraffe: 1 skinned mesh · 4 materials</div></div>
+<div id="hint">Drag to orbit · scroll to zoom · double-click to focus · 1–5 views</div>
+<script src="lib/three.min.js"></script>
+<script src="src/util.js"></script>
+<script src="src/texture.js"></script>
+<script src="src/skeleton.js"></script>
+<script src="src/giraffe.js"></script>
+<script src="src/environment.js"></script>
+<script src="src/controls.js"></script>
+<script src="src/ui.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>

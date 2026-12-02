@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Giraffe — Procedural Walk Study</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --ink: #f4ecd9;
+    --muted: rgba(244, 236, 217, 0.62);
+    --glass: rgba(22, 20, 16, 0.56);
+    --line: rgba(255, 255, 255, 0.13);
+    --accent: #e7b76a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+  body {
+    background: #bfd8e8;
+    font-family: ui-rounded, "SF Pro Rounded", "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: var(--ink);
+    -webkit-user-select: none; user-select: none;
+  }
+  #scene { position: fixed; inset: 0; }
+  #scene canvas { display: block; touch-action: none; cursor: grab; }
+  #scene canvas:active { cursor: grabbing; }
+
+  .panel {
+    background: var(--glass);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    backdrop-filter: blur(12px) saturate(1.2);
+    -webkit-backdrop-filter: blur(12px) saturate(1.2);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.18);
+  }
+  #title {
+    position: fixed; top: 18px; left: 18px; padding: 14px 18px 13px;
+    pointer-events: none; max-width: min(420px, calc(100vw - 36px));
+  }
+  #title h1 {
+    margin: 0 0 4px; font-size: 15px; font-weight: 650;
+    letter-spacing: 0.22em; text-transform: uppercase;
+  }
+  #title p {
+    margin: 0; font-size: 12px; line-height: 1.55; color: var(--muted);
+    letter-spacing: 0.02em;
+  }
+  #badge {
+    position: fixed; top: 18px; right: 18px; padding: 8px 12px;
+    font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--muted); pointer-events: none;
+  }
+
+  #controls {
+    position: fixed; left: 50%; bottom: 22px;
+    transform: translateX(-50%);
+    display: flex; align-items: center; gap: 14px;
+    padding: 10px 14px;
+    max-width: calc(100vw - 28px);
+    flex-wrap: wrap; justify-content: center;
+  }
+  button {
+    appearance: none; border: 1px solid var(--line); border-radius: 9px;
+    background: rgba(255,255,255,0.06); color: var(--ink);
+    font: inherit; font-size: 12px; letter-spacing: 0.04em;
+    padding: 7px 12px; cursor: pointer; transition: background .15s, border-color .15s;
+    white-space: nowrap;
+  }
+  button:hover { background: rgba(255,255,255,0.14); }
+  button.active { border-color: var(--accent); color: #ffdca8; background: rgba(231,183,106,0.14); }
+  #play { min-width: 70px; font-weight: 600; }
+  #play.paused { color: #ffdca8; border-color: var(--accent); }
+
+  .group { display: flex; align-items: center; gap: 7px; }
+  .divider { width: 1px; height: 22px; background: var(--line); }
+  label.speed { font-size: 11px; color: var(--muted); letter-spacing: .05em; }
+  #speed { width: 108px; accent-color: var(--accent); cursor: pointer; }
+  #speedValue { font-size: 11px; min-width: 42px; color: #ffe1b0; font-variant-numeric: tabular-nums; }
+  .check { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); cursor: pointer; }
+  .check input { accent-color: var(--accent); cursor: pointer; }
+
+  #hint {
+    position: fixed; right: 18px; bottom: 20px;
+    font-size: 11px; color: rgba(255,255,255,0.72);
+    text-shadow: 0 1px 4px rgba(0,0,0,0.55);
+    pointer-events: none; letter-spacing: .03em;
+  }
+  @media (max-width: 860px) {
+    #hint { display: none; }
+    #badge { display: none; }
+    #controls { gap: 9px; bottom: 14px; }
+    .divider { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="scene"></div>
+
+<div id="title" class="panel">
+  <h1>Giraffe</h1>
+  <p>A procedural <i>Giraffa camelopardalis</i> walking a four-beat lateral-sequence gait.
+     Coat, skeleton and motion are generated in code — no models, no textures, no build step.</p>
+</div>
+<div id="badge" class="panel">Three.js r146 · local · file://</div>
+
+<div id="controls" class="panel">
+  <button id="play" title="Space">Pause</button>
+  <div class="group">
+    <label class="speed" for="speed">Gait speed</label>
+    <input id="speed" type="range" min="0.2" max="2" step="0.05" value="1">
+    <span id="speedValue">1.00×</span>
+  </div>
+  <div class="divider"></div>
+  <div class="group">
+    <button data-view="full" class="active" title="Key 1">Full body</button>
+    <button data-view="head" title="Key 2">Head</button>
+    <button data-view="side" title="Key 3">Side</button>
+  </div>
+  <div class="divider"></div>
+  <label class="check"><input id="follow" type="checkbox" checked> Follow</label>
+</div>
+
+<div id="hint">drag to orbit · wheel to zoom · space to pause · 1 / 2 / 3 for views</div>
+
+<script src="three.min.js"></script>
+<script src="giraffe.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
