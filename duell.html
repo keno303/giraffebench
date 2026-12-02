@@ -77,7 +77,7 @@ function ranking(){fetch((root.dataset.api||API)+'/ranking').then(function(r){re
  $('durd').textContent=(d.rows.length?T.rank_d:T.rank_empty).replace('{n}',d.min).replace('{v}',d.votes).replace('{p}',d.prov||50);
  $('durt').tBodies[0].innerHTML=d.rows.map(function(x,i){/* provisional runs (few duels) show the range of ranks they will probably end up in */
   var rk=x.prov?(x.best===x.worst?x.best:x.best+'–'+x.worst):(x.rank||i+1);
-  return '<tr'+(x.prov?' class="prov"':'')+'><td>'+rk+'</td><td><a href="'+(x.stem?MAIN+'#m-'+encodeURIComponent(x.stem):QUANT)+'">'+esc(x.name)+'</a> <span class="muted">· '+(x.h==='pi'?'pi':'OpenCode')+'</span>'+(x.prov?' <span class="ptag">'+T.prov+'</span>':'')+'</td><td>'+x.elo+'</td><td>'+x.n+'</td></tr>'}).join('');
+  return '<tr'+(x.prov?' class="prov"':'')+'><td>'+rk+'</td><td><a href="'+(x.stem?MAIN+'#m-'+encodeURIComponent(x.stem):QUANT)+'">'+esc(x.name)+'</a>'+(x.open?' <span class="tag ow otag" title="Open Weights">Open</span>':'')+' <span class="muted">· '+(x.h==='pi'?'pi':'OpenCode')+'</span>'+(x.prov?' <span class="ptag">'+T.prov+'</span>':'')+'</td><td>'+x.elo+'</td><td>'+x.n+'</td></tr>'}).join('');
  $('durw').hidden=!d.rows.length;jump()}).catch(function(){$('durd').textContent=T.rank_empty})}
 /* a link from the main page (#rangliste / #ranking): the browser jumps before the table is filled, so jump once more when it is */
 var jumped=false;function jump(){var h=location.hash.slice(1),el=h&&document.getElementById(h),sec=el&&el.closest('.durank');if(jumped||!sec)return;jumped=true;sec.scrollIntoView()}

@@ -329,3 +329,4 @@ footer.wrap{margin-top:3rem}
 .flegal{display:flex;flex-wrap:wrap;align-items:baseline;gap:.3rem 1.2rem;font-size:.78rem;margin-top:1.6rem!important;opacity:.8}
 .flegal a{color:var(--muted);text-underline-offset:.2em}
 .flegal a:hover{color:var(--fg)}
+.otag{display:inline-block;margin-left:.3rem;padding:.05rem .45rem;font-size:.68rem;vertical-align:.1em}
