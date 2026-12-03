@@ -336,9 +336,10 @@ footer.wrap{margin-top:3rem}
 .duby button:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
 
 /* embed: a button on the picture of a working run, and the dialog with the code (since 3 Dec 2026) */
-.emb{position:absolute;z-index:2;top:.6rem;right:.6rem;padding:.35rem .75rem;border:0;border-radius:99px;background:rgba(10,10,14,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:#fff;font:inherit;font-size:.8rem;font-weight:600;cursor:pointer}
-.emb::before{content:"</>";margin-right:.4em;font-family:var(--mono);font-size:.85em;opacity:.8}
-.emb:hover{background:rgba(10,10,14,.8)}
+.emb{padding:0;border:0;background:none;color:var(--accent);font:inherit;font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:.18em;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent)}
+.emb::before{content:"</>";margin-right:.4em;font-family:var(--mono);font-size:.85em;text-decoration:none;display:inline-block}
+.emb:hover{text-decoration-color:currentColor}
+.embp{margin:.7rem 0 0}
 dialog.emd{width:min(94vw,44rem);height:auto;max-height:94vh;overflow:auto;padding:1.1rem 1.2rem 1.25rem;background:var(--card);color:var(--fg);box-shadow:var(--shadow-h)}
 .emh{display:flex;align-items:center;gap:1rem}.emh h2{flex:1;font-size:1.2rem}
 .emh button,.emy{font:inherit;font-size:.88rem;font-weight:600;border:0;border-radius:99px;padding:.4rem .95rem;cursor:pointer;background:var(--chip);color:var(--fg)}
