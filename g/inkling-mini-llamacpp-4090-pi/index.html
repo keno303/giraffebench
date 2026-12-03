@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Long Walk — a Walking Giraffe</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #101418; }
+  #app { position: fixed; inset: 0; }
+  canvas { display: block; }
+  .hud { position: fixed; z-index: 10; pointer-events: none; color: #fff;
+         text-shadow: 0 1px 3px rgba(0,0,0,.6), 0 0 14px rgba(0,0,0,.35); }
+  #title { top: 20px; left: 26px; right: 26px; display: flex; justify-content: space-between; align-items: flex-start; }
+  #title h1 { font-family: Georgia, 'Times New Roman', serif; font-size: 19px; font-weight: 600;
+              letter-spacing: .16em; text-transform: uppercase; margin: 0; }
+  #title .sub { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 10.5px; font-weight: 500;
+                letter-spacing: .34em; opacity: .88; margin-top: 6px; text-transform: uppercase; }
+  #hint { bottom: 18px; left: 26px; font-family: ui-sans-serif, system-ui, sans-serif;
+          font-size: 11.5px; letter-spacing: .07em; opacity: .92; }
+  #status { bottom: 18px; right: 26px; font-family: ui-monospace, Menlo, monospace;
+            font-size: 10.5px; letter-spacing: .04em; opacity: .8; }
+  #debug { position: fixed; left: 8px; bottom: 60px; z-index: 40; display: none;
+           font-family: ui-monospace, Menlo, monospace; font-size: 10px; line-height: 1.5;
+           color: #a8ffb0; background: rgba(0,0,0,.55); border-radius: 8px; padding: 8px 12px;
+           max-height: 60vh; overflow: auto; white-space: pre-wrap; pointer-events: none; max-width: 46vw; }
+  #vignette { position: fixed; inset: 0; z-index: 5; pointer-events: none;
+              background: radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 58%, rgba(12,10,6,.42) 100%); }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="vignette"></div>
+<div id="title" class="hud">
+  <div>
+    <h1>The Long Walk</h1>
+    <div class="sub">giraffe &middot; savanna &middot; three.js</div>
+  </div>
+  <div class="sub" id="clock"></div>
+</div>
+<div id="hint" class="hud">drag to orbit &nbsp;&middot;&nbsp; scroll to zoom &nbsp;&middot;&nbsp; space to pause</div>
+<div id="status" class="hud"></div>
+
+<pre id="debug"></pre>
+<script src="vendor/three.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  /* ============================================================
+     The Long Walk — a realistic walking giraffe in three.js
+     No server, no build step: open index.html directly.
+     ============================================================ */
+
+  /* walking-path constants (used by vegetation + giraffe) */
+  var RING_RADIUS = 11.0;
+  var WALK_SPEED = 1.0;
+  var STRIDE_PERIOD = 1.55;
+  var WALK_ANG_SPEED = WALK_SPEED / RING_RADIUS;
+
+  var statusEl = document.getElementById('status');
+  function setStatus(msg) { if (statusEl) statusEl.textContent = msg; }
+  window.addEventListener('error', function (e) {
+    setStatus('JS error: ' + (e.message || 'unknown'));
+  });
+
+  if (!window.THREE) { setStatus('three.js failed to load'); return; }
+
+  /* ----------------------------------------------------------
+     Renderer / scene / camera
+     ---------------------------------------------------------- */
+  var renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  } catch (err) {
+    setStatus('WebGL unavailable: ' + err.message); return;
+  }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.18;
+  document.getElementById('app').appendChild(renderer.domElement);
+
+  var scene = new THREE.Scene();
+
+  // sky: vertical gradient drawn on a 2D background texture
+  (function () {
+    var c = document.createElement('canvas'); c.width = 16; c.height = 512;
+    var x = c.getContext('2d');
+    var g = x.createLinearGradient(0, 0, 0, 512);
+    g.addColorStop(0.00, '#4a7fb0');
+    g.addColorStop(0.38, '#74a5c8');
+    g.addColorStop(0.60, '#c2d4cd');
+    g.addColorStop(0.74, '#ecdab0');
+    g.addColorStop(1.00, '#f0dcb0');
+    x.fillStyle = g; x.fillRect(0, 0, 16, 512);
+    var t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    scene.background = t;
+  })();
+  scene.fog = new THREE.Fog(0xecdab0, 40, 150);
+
+  var camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 900);
+  camera.position.set(0, 4, 14);
+
+  /* ----------------------------------------------------------
+     Lights
+     ---------------------------------------------------------- */
+  var hemi = new THREE.HemisphereLight(0xbdd7ee, 0xb59c6e, 1.1);
+  scene.add(hemi);
+
+  var sunDir = new THREE.Vector3(26, 42, 20).normalize();
+  var sun = new THREE.DirectionalLight(0xffdfb2, 2.4);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.near = 2;
+  sun.shadow.camera.far = 150;
+  sun.shadow.camera.left = -19; sun.shadow.camera.right = 19;
+  sun.shadow.camera.top = 19; sun.shadow.camera.bottom = -19;
+  sun.shadow.bias = -0.00035;
+  sun.shadow.normalBias = 0.05;
+  sun.shadow.camera.updateProjectionMatrix();
+  scene.add(sun); scene.add(sun.target);
+
+  var fill = new THREE.DirectionalLight(0xa9c3e6, 0.5);
+  fill.position.set(-28, 22, -18);
+  scene.add(fill);
+  // soft camera-attached fill so the visible side stays readable
+  var camFill = new THREE.PointLight(0xfff1dd, 0.9, 30, 0.6);
+  camFill.position.set(0, 1.2, 0.5);
+  camera.add(camFill);
+  scene.add(camera);
+
+  /* ----------------------------------------------------------
+     Materials / textures (all procedural — no network assets)
+     ---------------------------------------------------------- */
+  function makeSpotCanvas(size, spotCount) {
+    var c = document.createElement('canvas'); c.width = c.height = size;
+    var x = c.getContext('2d');
+    // warm tan base
+    x.fillStyle = '#dfae66'; x.fillRect(0, 0, size, size);
+    // soft luster
+    var g = x.createLinearGradient(0, 0, 0, size);
+    g.addColorStop(0, 'rgba(255,238,205,0.16)');
+    g.addColorStop(1, 'rgba(110,58,22,0.20)');
+    x.fillStyle = g; x.fillRect(0, 0, size, size);
+    // fine speckle grain
+    for (var i = 0; i < 2400; i++) {
+      x.globalAlpha = 0.04 + Math.random() * 0.06;
+      x.fillStyle = Math.random() < 0.5 ? '#a87c42' : '#ecc78d';
+      x.beginPath();
+      x.arc(Math.random() * size, Math.random() * size, 0.5 + Math.random() * 1.7, 0, Math.PI * 2);
+      x.fill();
+    }
+    // dark rosettes — wrap copies only where a spot actually crosses the edge
+    for (var i = 0; i < spotCount; i++) {
+      var cx = Math.random() * size, cy = Math.random() * size;
+      var r = (0.022 + Math.random() * 0.042) * size;
+      var n = 9 + Math.floor(Math.random() * 5);
+      var verts = [];
+      for (var j = 0; j < n; j++) {
+        var a = (j / n) * Math.PI * 2;
+        var rr = r * (0.60 + Math.random() * 0.60);
+        verts.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * (0.78 + Math.random() * 0.36)]);
+      }
+      var xCopies = (cx - r < 0 || cx + r > size) ? [-size, 0, size] : [0];
+      var yCopies = (cy - r < 0 || cy + r > size) ? [-size, 0, size] : [0];
+      for (var oi = 0; oi < xCopies.length; oi++) for (var oj = 0; oj < yCopies.length; oj++) {
+        var oxd = xCopies[oi], oyd = yCopies[oj];
+        x.globalAlpha = 0.88; x.fillStyle = '#4e321c';
+        x.beginPath();
+        x.moveTo(verts[0][0] + oxd, verts[0][1] + oyd);
+        for (var k = 1; k <= n; k++) {
+          var p0 = verts[(k - 1) % n], p1 = verts[k % n];
+          var mx = (p0[0] + p1[0]) / 2 + oxd, my = (p0[1] + p1[1]) / 2 + oyd;
+          x.quadraticCurveTo(p0[0] + oxd, p0[1] + oyd, mx, my);
+        }
+        x.closePath(); x.fill();
+        x.globalAlpha = 0.80; x.strokeStyle = '#3a2310'; x.lineWidth = size * 0.005;
+        x.stroke();
+      }
+    }
+    // faint light patches so the skin doesn't look flat
+    for (var i = 0; i < 26; i++) {
+      x.globalAlpha = 0.10; x.fillStyle = '#eec98d';
+      x.beginPath(); x.arc(Math.random() * size, Math.random() * size, (0.05 + Math.random() * 0.08) * size, 0, Math.PI * 2); x.fill();
+    }
+    x.globalAlpha = 1;
+    return c;
+  }
+
+  function makeNoiseCanvas(size) {
+    var c = document.createElement('canvas'); c.width = c.height = size;
+    var x = c.getContext('2d');
+    x.fillStyle = '#7f7f7f'; x.fillRect(0, 0, size, size);
+    for (var i = 0; i < size * size * 0.5; i++) {
+      x.globalAlpha = 0.12 + Math.random() * 0.2;
+      var v = Math.floor(96 + Math.random() * 64);
+      x.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')';
+      x.fillRect(Math.random() * size, Math.random() * size, 1.5, 1.5);
+    }
+    x.globalAlpha = 1;
+    return c;
+  }
+
+  function makeGroundCanvas() {
+    var size = 1024;
+    var c = document.createElement('canvas'); c.width = c.height = size;
+    var x = c.getContext('2d');
+    x.fillStyle = '#b18d55'; x.fillRect(0, 0, size, size);
+    var patches = ['#a5824f', '#8f9a55', '#c2a26e', '#7e8a4d', '#b98d55', '#98916a'];
+    for (var i = 0; i < 110; i++) {
+      x.fillStyle = patches[Math.floor(Math.random() * patches.length)];
+      x.globalAlpha = 0.12 + Math.random() * 0.13;
+      var px = Math.random() * size, py = Math.random() * size;
+      var rx = 50 + Math.random() * 190, ry = rx * (0.45 + Math.random() * 0.7);
+      x.beginPath(); x.ellipse(px, py, rx, ry, Math.random() * Math.PI, 0, Math.PI * 2); x.fill();
+    }
+    for (var i = 0; i < 12000; i++) {
+      x.globalAlpha = 0.045 + Math.random() * 0.085;
+      x.fillStyle = Math.random() < 0.5 ? '#6f5832' : '#cdb27e';
+      x.beginPath(); x.arc(Math.random() * size, Math.random() * size, 0.6 + Math.random() * 2.4, 0, Math.PI * 2); x.fill();
+    }
+    // sparse tiny dry-grass strokes
+    for (var i = 0; i < 900; i++) {
+      x.globalAlpha = 0.10 + Math.random() * 0.12;
+      x.strokeStyle = Math.random() < 0.5 ? '#7d8a4e' : '#5e6a34';
+      x.lineWidth = 1 + Math.random() * 1.4;
+      var px = Math.random() * size, py = Math.random() * size;
+      x.beginPath(); x.moveTo(px, py); x.lineTo(px + (Math.random() - 0.5) * 12, py + (Math.random() - 0.5) * 12); x.stroke();
+    }
+    x.globalAlpha = 1;
+    return c;
+  }
+
+  function makeDustCanvas() {
+    var c = document.createElement('canvas'); c.width = c.height = 64;
+    var x = c.getContext('2d');
+    var g = x.createRadialGradient(32, 32, 2, 32, 32, 30);
+    g.addColorStop(0, 'rgba(255,246,225,0.9)');
+    g.addColorStop(0.55, 'rgba(240,225,195,0.45)');
+    g.addColorStop(1, 'rgba(240,225,195,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    return c;
+  }
+
+  function makeGlowCanvas() {
+    var c = document.createElement('canvas'); c.width = c.height = 128;
+    var x = c.getContext('2d');
+    var g = x.createRadialGradient(64, 64, 4, 64, 64, 62);
+    g.addColorStop(0, 'rgba(255,250,225,1)');
+    g.addColorStop(0.25, 'rgba(255,238,190,0.85)');
+    g.addColorStop(0.6, 'rgba(255,225,160,0.25)');
+    g.addColorStop(1, 'rgba(255,225,160,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+    return c;
+  }
+
+  var spotCanvasBase = makeSpotCanvas(1024, 46);
+  var noiseCanvas = makeNoiseCanvas(256);
+  var dustCanvas = makeDustCanvas();
+  var glowCanvas = makeGlowCanvas();
+
+  var bumpTex = new THREE.CanvasTexture(noiseCanvas);
+  bumpTex.wrapS = bumpTex.wrapT = THREE.RepeatWrapping;
+  bumpTex.repeat.set(4, 3);
+
+  function skinMaterial(rx, ry) {
+    var t = new THREE.CanvasTexture(spotCanvasBase);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(rx, ry);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return new THREE.MeshStandardMaterial({
+      map: t,
+      bumpMap: bumpTex,
+      bumpScale: 0.018,
+      color: 0xffffff,
+      roughness: 0.74,
+      metalness: 0.0,
+      side: THREE.DoubleSide
+    });
+  }
+
+  var skinBody = skinMaterial(2.6, 1.9);
+  var skinNeck = skinMaterial(2.2, 4.4);
+  var skinHead = skinMaterial(1.25, 1.25);
+  var skinLeg  = skinMaterial(1.9, 1.5);
+  var skinBelly = skinMaterial(2.2, 1.4);
+
+  var hoofMat = new THREE.MeshStandardMaterial({ color: 0x2e2015, roughness: 0.5, metalness: 0.06 });
+  var darkMat = new THREE.MeshStandardMaterial({ color: 0x2b1a0d, roughness: 0.42, metalness: 0.05 });
+  var innerEarMat = new THREE.MeshStandardMaterial({ color: 0xd6b183, roughness: 0.85 });
+  var eyeMat = new THREE.MeshStandardMaterial({ color: 0x140d08, roughness: 0.12, metalness: 0.1 });
+  var highlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  var maneMat = new THREE.MeshStandardMaterial({ color: 0x2b1a0d, roughness: 0.9, side: THREE.DoubleSide });
+
+  /* ----------------------------------------------------------
+     Ground
+     ---------------------------------------------------------- */
+  var groundTex = new THREE.CanvasTexture(makeGroundCanvas());
+  groundTex.wrapS = groundTex.wrapT = THREE.RepeatWrapping;
+  groundTex.repeat.set(20, 20);
+  groundTex.colorSpace = THREE.SRGBColorSpace;
+  groundTex.anisotropy = 8;
+  var ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(280, 280),
+    new THREE.MeshStandardMaterial({ map: groundTex, roughness: 1.0, metalness: 0 })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  /* ----------------------------------------------------------
+     Vegetation & rocks & clouds
+     ---------------------------------------------------------- */
+  function randRange(a, b) { return a + Math.random() * (b - a); }
+
+  // acacia-style trees
+  var treeMats = [
+    new THREE.MeshStandardMaterial({ color: 0x3d5430, roughness: 0.95, flatShading: true }),
+    new THREE.MeshStandardMaterial({ color: 0x475f36, roughness: 0.95, flatShading: true }),
+    new THREE.MeshStandardMaterial({ color: 0x36492c, roughness: 0.95, flatShading: true })
+  ];
+  var trunkMat = new THREE.MeshStandardMaterial({ color: 0x4c3a26, roughness: 0.95, flatShading: true });
+
+  function makeTree(px, pz, s) {
+    var g = new THREE.Group();
+    var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.30, 3.6, 7), trunkMat);
+    trunk.position.y = 1.8; trunk.castShadow = true; trunk.receiveShadow = true;
+    g.add(trunk);
+    var branchL = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.12, 2.1, 6), trunkMat);
+    branchL.position.set(0.62, 3.1, 0.18); branchL.rotation.z = -0.55; branchL.castShadow = true;
+    g.add(branchL);
+    var branchR = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.11, 2.2, 6), trunkMat);
+    branchR.position.set(-0.58, 3.05, -0.12); branchR.rotation.z = 0.52; branchR.rotation.x = 0.14; branchR.castShadow = true;
+    g.add(branchR);
+    var canopyMat = treeMats[Math.floor(Math.random() * treeMats.length)];
+    var canopy = new THREE.Mesh(new THREE.SphereGeometry(1, 9, 7), canopyMat);
+    canopy.scale.set(2.7, 0.62, 2.7);
+    canopy.position.set(0, 4.85, 0);
+    canopy.castShadow = true; canopy.receiveShadow = true;
+    g.add(canopy);
+    var canopy2 = new THREE.Mesh(new THREE.SphereGeometry(1, 7, 6), canopyMat);
+    canopy2.scale.set(1.5, 0.42, 1.5);
+    canopy2.position.set(1.15, 4.35, 0.55);
+    canopy2.castShadow = true;
+    g.add(canopy2);
+    g.position.set(px, 0, pz);
+    g.scale.setScalar(s);
+    g.rotation.y = Math.random() * Math.PI * 2;
+    scene.add(g);
+    return g;
+  }
+
+  var treePositions = [];
+  (function () {
+    var attempts = 0;
+    while (treePositions.length < 11 && attempts < 400) {
+      attempts++;
+      var a = Math.random() * Math.PI * 2;
+      var r = 27 + Math.random() * 36;
+      var px = Math.cos(a) * r, pz = Math.sin(a) * r;
+      var ok = true;
+      for (var i = 0; i < treePositions.length; i++) {
+        var d = Math.hypot(treePositions[i][0] - px, treePositions[i][1] - pz);
+        if (d < 9) { ok = false; break; }
+      }
+      if (!ok) continue;
+      treePositions.push([px, pz]);
+      makeTree(px, pz, 0.85 + Math.random() * 0.65);
+    }
+  })();
+
+  // rocks
+  var rockMat = new THREE.MeshStandardMaterial({ color: 0x8b8272, roughness: 0.95, flatShading: true });
+  var rockMat2 = new THREE.MeshStandardMaterial({ color: 0x766e5e, roughness: 0.95, flatShading: true });
+  (function () {
+    for (var i = 0; i < 14; i++) {
+      var a = Math.random() * Math.PI * 2;
+      var r = 5.5 + Math.random() * 55;
+      var rock = new THREE.Mesh(new THREE.IcosahedronGeometry(randRange(0.35, 1.15), 0), Math.random() < 0.5 ? rockMat : rockMat2);
+      var px = Math.cos(a) * r, pz = Math.sin(a) * r;
+      rock.position.set(px, randRange(0.1, 0.35), pz);
+      rock.scale.set(1, randRange(0.45, 0.75), randRange(0.7, 1.1));
+      rock.rotation.set(Math.random(), Math.random() * Math.PI, Math.random());
+      rock.castShadow = true; rock.receiveShadow = true;
+      scene.add(rock);
+    }
+  })();
+
+  // grass tufts (instanced)
+  var tuftCount = 620;
+  var tuftGeo = new THREE.ConeGeometry(0.55, 1.15, 5, 1);
+  var tuftMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1.0, flatShading: true });
+  var tufts = new THREE.InstancedMesh(tuftGeo, tuftMat, tuftCount);
+  tufts.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+  (function () {
+    var dummy = new THREE.Object3D();
+    var col = new THREE.Color();
+    var n = 0;
+    while (n < tuftCount) {
+      var a = Math.random() * Math.PI * 2;
+      var r = 2.2 + Math.pow(Math.random(), 0.8) * 70;
+      var ringDist = Math.abs(r - RING_RADIUS);
+      if (ringDist < 1.35) continue;
+      var px = Math.cos(a) * r, pz = Math.sin(a) * r;
+      dummy.position.set(px, 0, pz);
+      dummy.rotation.set((Math.random() - 0.5) * 0.3, Math.random() * Math.PI, (Math.random() - 0.5) * 0.3);
+      var s = 0.24 + Math.random() * 0.5;
+      dummy.scale.set(s * (0.8 + Math.random() * 0.5), s * (0.8 + Math.random() * 0.6), s * (0.8 + Math.random() * 0.5));
+      dummy.updateMatrix();
+      tufts.setMatrixAt(n, dummy.matrix);
+      var mix = Math.random();
+      col.setHSL(0.14 + Math.random() * 0.055, 0.30 + Math.random() * 0.22, 0.30 + Math.random() * 0.20);
+      if (mix < 0.28) col.setHSL(0.11, 0.34, 0.36);
+      tufts.setColorAt(n, col);
+      n++;
+    }
+    tufts.instanceMatrix.needsUpdate = true;
+    if (tufts.instanceColor) tufts.instanceColor.needsUpdate = true;
+  })();
+  scene.add(tufts);
+
+  // clouds
+  var clouds = [];
+  var cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.82, fog: true });
+  (function () {
+    for (var i = 0; i < 9; i++) {
+      var g = new THREE.Group();
+      var puffs = 4 + Math.floor(Math.random() * 3);
+      var spread = 5 + Math.random() * 7;
+      for (var j = 0; j < puffs; j++) {
+        var puff = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 9), cloudMat);
+        var px = (Math.random() - 0.5) * 2 * spread;
+        var pz = (Math.random() - 0.5) * 1.6 * spread;
+        var py = Math.random() * 1.5;
+        puff.position.set(px, py, pz);
+        puff.scale.set(2.4 + Math.random() * 3.2, 0.9 + Math.random() * 1.1, 1.6 + Math.random() * 2.0);
+        g.add(puff);
+      }
+      g.position.set((Math.random() - 0.5) * 220, 26 + Math.random() * 16, (Math.random() - 0.5) * 220);
+      g.rotation.y = Math.random() * Math.PI;
+      scene.add(g);
+      clouds.push({ g: g, speed: 0.9 + Math.random() * 1.4 });
+    }
+  })();
+
+  // sun glow sprite
+  var glowTex = new THREE.CanvasTexture(glowCanvas);
+  glowTex.colorSpace = THREE.SRGBColorSpace;
+  var glow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTex, transparent: true, opacity: 0.95, fog: false, depthWrite: false, blending: THREE.AdditiveBlending
+  }));
+  glow.scale.set(52, 52, 1);
+  scene.add(glow);
+
+  /* ----------------------------------------------------------
+     Giraffe
+     ---------------------------------------------------------- */
+  var giraffe = new THREE.Group();       // path + heading
+  scene.add(giraffe);
+
+  var bodyGroup = new THREE.Group();     // bob / pitch / roll
+  giraffe.add(bodyGroup);
+
+  function mesh(geo, mat, px, py, pz, sx, sy, sz) {
+    var m = new THREE.Mesh(geo, mat);
+    m.position.set(px || 0, py || 0, pz || 0);
+    if (sx !== undefined) m.scale.set(sx, sy === undefined ? sx : sy, sz === undefined ? sx : sz);
+    m.castShadow = true; m.receiveShadow = true;
+    return m;
+  }
+
+  // --- torso / belly / chest / rump / shoulder hump ---
+  var torso = mesh(new THREE.SphereGeometry(1, 44, 30), skinBody, 0, 2.84, 0.02, 0.96, 0.88, 1.55);
+  bodyGroup.add(torso);
+  var chest = mesh(new THREE.SphereGeometry(1, 30, 22), skinBody, 0, 2.78, 0.95, 0.80, 0.78, 0.92);
+  bodyGroup.add(chest);
+  var rump = mesh(new THREE.SphereGeometry(1, 30, 22), skinBody, 0, 2.92, -1.02, 0.84, 0.80, 0.86);
+  bodyGroup.add(rump);
+  var belly = mesh(new THREE.SphereGeometry(1, 26, 18), skinBelly, 0, 2.30, -0.12, 0.66, 0.58, 1.10);
+  bodyGroup.add(belly);
+  var hump = mesh(new THREE.SphereGeometry(1, 24, 18), skinBody, 0, 3.22, 0.70, 0.62, 0.58, 0.60);
+  bodyGroup.add(hump);
+
+  // --- tapered neck along a curve ---
+  function taperedTube(curve, segs, radSegs, radiusFn, repeatU, repeatV) {
+    var pts = curve.getSpacedPoints(segs);
+    var positions = [], normals = [], uvs = [], indices = [];
+    for (var i = 0; i <= segs; i++) {
+      var t = i / segs;
+      var p = pts[i];
+      var pPrev = pts[Math.max(0, i - 1)], pNext = pts[Math.min(segs, i + 1)];
+      var tangent = new THREE.Vector3().subVectors(pNext, pPrev).normalize();
+      var up = Math.abs(tangent.y) > 0.93 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+      var side = new THREE.Vector3().crossVectors(tangent, up).normalize();
+      var bin = new THREE.Vector3().crossVectors(tangent, side).normalize();
+      var r = radiusFn(t);
+      for (var j = 0; j <= radSegs; j++) {
+        var a = (j / radSegs) * Math.PI * 2;
+        var dir = new THREE.Vector3()
+          .addScaledVector(side, Math.cos(a))
+          .addScaledVector(bin, Math.sin(a)).normalize();
+        positions.push(p.x + dir.x * r, p.y + dir.y * r, p.z + dir.z * r);
+        normals.push(dir.x, dir.y, dir.z);
+        uvs.push((j / radSegs) * repeatU, t * repeatV);
+      }
+    }
+    for (var i = 0; i < segs; i++) {
+      for (var j = 0; j < radSegs; j++) {
+        var a = i * (radSegs + 1) + j, b = a + radSegs + 1;
+        indices.push(a, b, a + 1, b, b + 1, a + 1);
+      }
+    }
+    var g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    g.setIndex(indices);
+    return g;
+  }
+
+  var neckPoints = [
+    new THREE.Vector3(0, 3.18, 0.72),
+    new THREE.Vector3(0, 3.86, 0.80),
+    new THREE.Vector3(0, 4.58, 0.98),
+    new THREE.Vector3(0, 5.28, 1.20),
+    new THREE.Vector3(0, 5.66, 1.38)
+  ];
+  var neckCurve = new THREE.CatmullRomCurve3(neckPoints, false, 'centripetal');
+  var neckRadiusFn = function (t) {
+    return 0.335 + 0.26 * Math.pow(1 - t, 1.35) + 0.05 * Math.exp(-t * 6);
+  };
+  var neckGroup = new THREE.Group();
+  bodyGroup.add(neckGroup);
+  var neck = new THREE.Mesh(taperedTube(neckCurve, 30, 20, neckRadiusFn, 2.2, 4.4), skinNeck);
+  neck.castShadow = true; neck.receiveShadow = true;
+  neckGroup.add(neck);
+
+  // short mane tufts along the back of the neck
+  (function () {
+    for (var t = 0.10; t < 0.95; t += 0.115) {
+      var p = neckCurve.getPoint(t);
+      var r = neckRadiusFn(t);
+      var tuft = mesh(new THREE.ConeGeometry(0.10, 0.30, 6), maneMat, p.x, p.y + r * 0.78, p.z - 0.10);
+      tuft.rotation.x = -0.38;
+      neckGroup.add(tuft);
+    }
+  })();
+
+  // --- head ---
+  var headGroup = new THREE.Group();
+  headGroup.position.set(0, 5.66, 1.38);
+  neckGroup.add(headGroup);
+
+  var cranium = mesh(new THREE.SphereGeometry(0.40, 26, 20), skinHead, 0, 0.10, 0.16, 0.95, 0.82, 1.30);
+  headGroup.add(cranium);
+  var brow = mesh(new THREE.SphereGeometry(0.30, 22, 16), skinHead, 0, 0.14, 0.55, 0.74, 0.72, 1.0);
+  headGroup.add(brow);
+
+  var muzzle = mesh(new THREE.CapsuleGeometry(0.235, 0.62, 5, 14), skinHead, 0, -0.03, 0.82);
+  muzzle.rotation.x = 1.72;
+  headGroup.add(muzzle);
+
+  var nosePad = mesh(new THREE.SphereGeometry(0.235, 22, 16), darkMat, 0, -0.135, 1.30, 1.04, 0.60, 0.78);
+  nosePad.rotation.x = 0.42;
+  headGroup.add(nosePad);
+
+  var nostrilL = mesh(new THREE.SphereGeometry(0.052, 10, 8), darkMat, -0.105, -0.155, 1.37, 1.0, 0.75, 1.35);
+  var nostrilR = mesh(new THREE.SphereGeometry(0.052, 10, 8), darkMat, 0.105, -0.155, 1.37, 1.0, 0.75, 1.35);
+  headGroup.add(nostrilL, nostrilR);
+
+  // eyes
+  var eyeL = mesh(new THREE.SphereGeometry(0.088, 14, 11), eyeMat, -0.305, 0.155, 0.48);
+  var eyeR = mesh(new THREE.SphereGeometry(0.088, 14, 11), eyeMat, 0.305, 0.155, 0.48);
+  var hlL = mesh(new THREE.SphereGeometry(0.028, 8, 7), highlightMat, -0.278, 0.205, 0.575);
+  var hlR = mesh(new THREE.SphereGeometry(0.028, 8, 7), highlightMat, 0.278, 0.205, 0.575);
+  hlL.castShadow = hlR.castShadow = false;
+  headGroup.add(eyeL, eyeR, hlL, hlR);
+
+  // ears (grouped so they can flick). Tip along local +x; right ear yawed forward,
+  // left ear mirrored by yawing around y by PI first.
+  function makeEar(side) {
+    var g = new THREE.Group();
+    g.rotation.order = 'YXZ';
+    var outer = mesh(new THREE.SphereGeometry(0.20, 18, 12), skinHead, 0, 0, 0, 1.45, 0.42, 0.82);
+    var inner = mesh(new THREE.SphereGeometry(0.155, 16, 11), innerEarMat, 0, 0.05, 0.085, 1.15, 0.34, 0.62);
+    inner.castShadow = false;
+    g.add(outer, inner);
+    g.position.set(side * 0.30, 0.32, 0.06);
+    g.rotation.y = side > 0 ? 0.30 : Math.PI + 0.30;
+    g.rotation.z = 0.42;
+    g.rotation.x = -0.06;
+    return g;
+  }
+  var earL = makeEar(-1), earR = makeEar(1);
+  headGroup.add(earL, earR);
+
+  // ossicones
+  function makeOssicone(side) {
+    var g = new THREE.Group();
+    var stem = mesh(new THREE.CylinderGeometry(0.062, 0.048, 0.42, 12), skinHead, 0, 0.21, 0);
+    var knob = mesh(new THREE.SphereGeometry(0.088, 12, 10), darkMat, 0, 0.44, 0);
+    g.add(stem, knob);
+    g.position.set(side * 0.135, 0.345, 0.02);
+    g.rotation.x = -0.14;
+    g.rotation.y = side * 0.10;
+    return g;
+  }
+  var ossL = makeOssicone(-1), ossR = makeOssicone(1);
+  headGroup.add(ossL, ossR);
+
+  // mane tuft between ossicones
+  var forelock = mesh(new THREE.ConeGeometry(0.085, 0.22, 7), maneMat, 0, 0.44, 0.06);
+  forelock.rotation.x = 0.30;
+  headGroup.add(forelock);
+
+  // --- tail ---
+  var tailGroup = new THREE.Group();
+  tailGroup.position.set(0, 3.14, -1.50);
+  bodyGroup.add(tailGroup);
+  var tailSeg1 = mesh(new THREE.CylinderGeometry(0.052, 0.042, 0.62, 8), skinBody, 0, -0.31, 0);
+  var tailSeg2 = mesh(new THREE.CylinderGeometry(0.040, 0.032, 0.48, 8), skinBody, 0, -0.72, 0);
+  tailSeg2.rotation.x = 0.20;
+  var tuftPart = mesh(new THREE.ConeGeometry(0.105, 0.34, 8), maneMat, 0, -1.02, 0.02);
+  tuftPart.rotation.x = 2.94;  // tuft hangs down at the tail tip
+  tailGroup.add(tailSeg1, tailSeg2, tuftPart);
+
+  /* ---------------- legs ---------------- */
+  function makeLeg(cfg) {
+    // cfg: kneeH (hip→knee), lowerLen (knee→ground), radii, hoof
+    var hip = new THREE.Group();
+    hip.position.set(cfg.x, cfg.hipY, cfg.z);
+
+    var upperGeo = new THREE.CylinderGeometry(cfg.upperRTop, cfg.upperRBot, cfg.kneeH, 18, 1);
+    var upperMesh = new THREE.Mesh(upperGeo, skinLeg);
+    upperMesh.position.y = -cfg.kneeH / 2;
+    upperMesh.castShadow = true; upperMesh.receiveShadow = true;
+    hip.add(upperMesh);
+
+    var hipCap = mesh(new THREE.SphereGeometry(cfg.upperRTop, 18, 14), skinLeg, 0, 0.03, 0, 0.95, 0.82, 0.95);
+    hip.add(hipCap);
+
+    var knee = new THREE.Group();
+    knee.position.y = -cfg.kneeH;
+    hip.add(knee);
+
+    var kneeBall = mesh(new THREE.SphereGeometry(cfg.kneeR, 16, 12), skinLeg, 0, 0, 0, 1, 0.9, 1);
+    knee.add(kneeBall);
+
+    var lowerGeo = new THREE.CylinderGeometry(cfg.lowerRTop, cfg.lowerRBot, cfg.lowerLen, 16, 1);
+    var lowerMesh = new THREE.Mesh(lowerGeo, skinLeg);
+    lowerMesh.position.y = -cfg.lowerLen / 2;
+    lowerMesh.castShadow = true; lowerMesh.receiveShadow = true;
+    knee.add(lowerMesh);
+
+    var hoof = new THREE.Group();
+    hoof.position.y = -cfg.lowerLen + 0.11;
+    knee.add(hoof);
+    var hoofMesh = new THREE.Mesh(new THREE.CylinderGeometry(cfg.hoofRTop, cfg.hoofRBot, 0.22, 18), hoofMat);
+    hoofMesh.castShadow = true; hoofMesh.receiveShadow = true;
+    hoof.add(hoofMesh);
+    var hoofToe = new THREE.Mesh(new THREE.SphereGeometry(cfg.hoofRTop * 1.02, 14, 10), hoofMat);
+    hoofToe.position.set(0, -0.085, 0.02);
+    hoofToe.scale.set(1, 0.42, 1.28);
+    hoofToe.castShadow = true;
+    hoof.add(hoofToe);
+
+    giraffe.add(hip);
+    return { hip: hip, knee: knee, hoof: hoof, cfg: cfg };
+  }
+
+  var legFL = makeLeg({ x: -0.60, z: 0.74, hipY: 2.54, kneeH: 1.24, lowerLen: 1.29,
+    upperRTop: 0.30, upperRBot: 0.185, kneeR: 0.235,
+    lowerRTop: 0.185, lowerRBot: 0.135, hoofRTop: 0.205, hoofRBot: 0.245 });
+  var legFR = makeLeg({ x: 0.60, z: 0.74, hipY: 2.54, kneeH: 1.24, lowerLen: 1.29,
+    upperRTop: 0.30, upperRBot: 0.185, kneeR: 0.235,
+    lowerRTop: 0.185, lowerRBot: 0.135, hoofRTop: 0.205, hoofRBot: 0.245 });
+  var legHL = makeLeg({ x: -0.62, z: -0.82, hipY: 2.64, kneeH: 1.28, lowerLen: 1.36,
+    upperRTop: 0.34, upperRBot: 0.205, kneeR: 0.26,
+    lowerRTop: 0.205, lowerRBot: 0.150, hoofRTop: 0.225, hoofRBot: 0.265 });
+  var legHR = makeLeg({ x: 0.62, z: -0.82, hipY: 2.64, kneeH: 1.28, lowerLen: 1.36,
+    upperRTop: 0.34, upperRBot: 0.205, kneeR: 0.26,
+    lowerRTop: 0.205, lowerRBot: 0.150, hoofRTop: 0.225, hoofRBot: 0.265 });
+
+  var legs = [
+    { ref: legFL, phase: 0.00, sign: 1,  swingAmp: 0.30, kneeFlex: 0.42, kind: 'front', prevSin: 0 },
+    { ref: legFR, phase: 0.50, sign: 1,  swingAmp: 0.30, kneeFlex: 0.42, kind: 'front', prevSin: 0 },
+    { ref: legHL, phase: 0.25, sign: -1, swingAmp: 0.34, kneeFlex: 0.46, kind: 'hind',  prevSin: 0 },
+    { ref: legHR, phase: 0.75, sign: -1, swingAmp: 0.34, kneeFlex: 0.46, kind: 'hind',  prevSin: 0 }
+  ];
+
+  /* ----------------------------------------------------------
+     Dust particles
+     ---------------------------------------------------------- */
+  var dustTex = new THREE.CanvasTexture(dustCanvas);
+  var DUST_POOL = [];
+  for (var i = 0; i < 42; i++) {
+    var sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: dustTex, color: 0xd6c193, transparent: true, opacity: 0, depthWrite: false, fog: true
+    }));
+    sp.scale.set(1, 1, 1);
+    sp.visible = false;
+    scene.add(sp);
+    DUST_POOL.push({ sp: sp, age: 0, life: 0.9, active: false });
+  }
+  var dustIndex = 0;
+
+  function spawnDust(worldPos, strength) {
+    var d = DUST_POOL[dustIndex]; dustIndex = (dustIndex + 1) % DUST_POOL.length;
+    d.sp.position.set(worldPos.x + (Math.random() - 0.5) * 0.22, 0.06, worldPos.z + (Math.random() - 0.5) * 0.22);
+    d.age = 0; d.life = 0.65 + Math.random() * 0.35; d.active = true;
+    d.strength = strength || 1;
+    d.vx = (Math.random() - 0.5) * 0.5; d.vz = (Math.random() - 0.5) * 0.5;
+    d.sp.visible = true;
+  }
+
+  function updateDust(dt) {
+    for (var i = 0; i < DUST_POOL.length; i++) {
+      var d = DUST_POOL[i];
+      if (!d.active) continue;
+      d.age += dt;
+      if (d.age >= d.life) { d.active = false; d.sp.visible = false; continue; }
+      var k = d.age / d.life;
+      var s = (0.55 + k * 1.5) * d.strength;
+      d.sp.scale.set(s, s * 0.72, 1);
+      d.sp.material.opacity = 0.34 * (1 - k);
+      d.sp.position.x += d.vx * dt;
+      d.sp.position.z += d.vz * dt;
+      d.sp.position.y = 0.06 + k * 0.55;
+      d.sp.material.rotation = Math.random() * 0.001;
+    }
+  }
+
+  /* ----------------------------------------------------------
+     Input: orbit / zoom
+     ---------------------------------------------------------- */
+  var camAzOff = 0.15, camEl = 0.26, camDist = 12.5;
+  var camAzOffT = camAzOff, camElT = camEl, camDistT = camDist;
+  var pointerDown = false, pointerX = 0, pointerY = 0;
+  var canvas = renderer.domElement;
+
+  canvas.addEventListener('pointerdown', function (e) {
+    pointerDown = true; pointerX = e.clientX; pointerY = e.clientY;
+    canvas.setPointerCapture(e.pointerId);
+    canvas.style.cursor = 'grabbing';
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    if (!pointerDown) return;
+    var dx = e.clientX - pointerX, dy = e.clientY - pointerY;
+    pointerX = e.clientX; pointerY = e.clientY;
+    camAzOffT -= dx * 0.0055;
+    camElT = clamp(camElT + dy * 0.004, 0.06, 0.85);
+  });
+  canvas.addEventListener('pointerup', function () { pointerDown = false; canvas.style.cursor = 'grab'; });
+  canvas.addEventListener('pointercancel', function () { pointerDown = false; });
+  canvas.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    camDistT = clamp(camDistT * Math.pow(1.0016, e.deltaY), 7.5, 19.5);
+  }, { passive: false });
+  canvas.style.cursor = 'grab';
+  canvas.style.touchAction = 'none';
+
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+  var paused = false;
+  window.addEventListener('keydown', function (e) {
+    if (e.code === 'Space') {
+      paused = !paused;
+      setStatus(paused ? 'paused' : '');
+      e.preventDefault();
+    }
+  });
+
+  /* ----------------------------------------------------------
+     Animation loop
+     ---------------------------------------------------------- */
+  var clockStart = performance.now();
+  var walkTime = 0;                     // advances only when not paused
+  var earFlickLeft = 0, earFlickRight = 0;
+  var earFlickTimer = 2.5, earFlickSignLeft = 1, earFlickSignRight = 1;
+  var firstFrame = true;
+
+  function update(dt, t) {
+    if (!paused) walkTime += dt;
+
+    var phase = (walkTime / STRIDE_PERIOD) % 1;
+    var s2p = phase * Math.PI * 2;
+
+    // path — walk a gentle circle
+    var ang = walkTime * WALK_ANG_SPEED;
+    var gx = Math.sin(ang) * RING_RADIUS, gz = Math.cos(ang) * RING_RADIUS;
+    giraffe.position.set(gx, 0, gz);
+    giraffe.rotation.y = ang + Math.PI / 2;
+
+    // body motion
+    var bob = 0.075 * Math.cos(s2p * 2 + Math.PI);
+    var pitch = 0.028 * Math.cos(s2p + 0.6);
+    var roll = 0.045 * Math.sin(s2p + 1.3);
+    bodyGroup.position.y = bob;
+    bodyGroup.rotation.x = -pitch;
+    bodyGroup.rotation.z = roll;
+    bodyGroup.rotation.y = 0.02 * Math.sin(walkTime * 0.4);
+
+    // legs
+    for (var i = 0; i < legs.length; i++) {
+      var L = legs[i];
+      var th = 2 * Math.PI * (phase + L.phase);
+      var s = Math.sin(th), c = Math.cos(th);
+      var swing = L.swingAmp * s;
+      var upperAngle = -swing;
+      var kneeFlex = Math.pow(Math.max(0, c), 1.45) * L.kneeFlex + 0.035;
+      var kneeAngle = L.sign * kneeFlex;
+      L.ref.hip.rotation.x = upperAngle;
+      L.ref.knee.rotation.x = kneeAngle;
+      var worldLower = upperAngle + kneeAngle;
+      L.ref.hoof.rotation.x = -worldLower + 0.10;
+      // hoof lift during forward swing
+      L.ref.hoof.position.y = -L.ref.cfg.lowerLen + 0.11 + Math.pow(Math.max(0, c), 1.6) * 0.10;
+      // dust on strike (foot moving from forward extreme to planting)
+      if (L.prevSin > 0.985 && s <= 0.985) {
+        var v = new THREE.Vector3();
+        L.ref.hoof.getWorldPosition(v);
+        spawnDust(v, L.kind === 'front' ? 0.9 : 1.1);
+      }
+      L.prevSin = s;
+    }
+
+    // breathing (chest)
+    torso.scale.set(0.96 * (1 + 0.012 * Math.sin(walkTime * 2.6)), 0.88 * (1 + 0.018 * Math.sin(walkTime * 2.6 + 0.7)), 1.55);
+
+    // neck & head
+    neckGroup.rotation.x = 0.040 * Math.sin(s2p * 2 + 0.8);
+    neckGroup.rotation.y = 0.05 * Math.sin(walkTime * 0.40);
+    neckGroup.rotation.z = 0.02 * Math.sin(walkTime * 0.53 + 1.0);
+    headGroup.rotation.x = 0.05 * Math.sin(s2p * 2 + 2.1);
+    headGroup.rotation.y = 0.13 * Math.sin(walkTime * 0.33 + 0.5) + 0.05 * Math.sin(walkTime * 1.1);
+    headGroup.rotation.z = 0.05 * Math.sin(walkTime * 0.27 + 2.2);
+
+    // ears — occasional flick
+    earFlickTimer -= dt;
+    if (earFlickTimer <= 0) {
+      earFlickTimer = 2.2 + Math.random() * 4.2;
+      if (Math.random() < 0.5) { earFlickLeft = 0.34; earFlickSignLeft = Math.random() < 0.5 ? 1 : -1; }
+      else { earFlickRight = 0.34; earFlickSignRight = Math.random() < 0.5 ? 1 : -1; }
+    }
+    if (earFlickLeft > 0) earFlickLeft -= dt;
+    if (earFlickRight > 0) earFlickRight -= dt;
+    var flickL = earFlickLeft > 0 ? Math.sin((0.34 - earFlickLeft) / 0.34 * Math.PI) * 0.55 : 0;
+    var flickR = earFlickRight > 0 ? Math.sin((0.34 - earFlickRight) / 0.34 * Math.PI) * 0.55 : 0;
+    earL.rotation.z = 0.42 + flickL * earFlickSignLeft * 0.5;
+    earR.rotation.z = 0.42 + flickR * earFlickSignRight * 0.5;
+    earL.rotation.x = -0.06 - flickL * 0.22;
+    earR.rotation.x = -0.06 - flickR * 0.22;
+
+    // tail
+    tailGroup.rotation.x = 0.24 + 0.16 * Math.sin(walkTime * 2.4 + 1.4);
+    tailGroup.rotation.y = 0.18 * Math.sin(walkTime * 1.35);
+    tailGroup.rotation.z = 0.12 * Math.sin(walkTime * 1.9 + 0.8);
+
+    // clouds drift
+    for (var i = 0; i < clouds.length; i++) {
+      var cl = clouds[i];
+      cl.g.position.x += cl.speed * dt;
+      if (cl.g.position.x > 150) cl.g.position.x = -150;
+    }
+
+    // sun follows the giraffe so shadows stay crisp
+    sun.position.set(gx + sunDir.x * 80, sunDir.y * 80, gz + sunDir.z * 80);
+    sun.target.position.set(gx, 1.5, gz);
+    sun.target.updateMatrixWorld();
+    glow.position.set(gx + sunDir.x * 210, sunDir.y * 150, gz + sunDir.z * 210);
+
+    // dust
+    updateDust(dt);
+
+    // camera follow
+    if (!pointerDown) {
+      // gentle auto-drift around the giraffe
+      camAzOffT += dt * 0.045;
+    }
+    camAzOff += (camAzOffT - camAzOff) * Math.min(1, dt * 3.2);
+    camEl += (camElT - camEl) * Math.min(1, dt * 3.2);
+    camDist += (camDistT - camDist) * Math.min(1, dt * 3.2);
+
+    var heading = giraffe.rotation.y;
+    // debug side view (#debug-side): pure side-on inspection of the giraffe
+    if (location.hash.indexOf('debug-side') >= 0) {
+      var facing = new THREE.Vector3(Math.cos(ang), 0, -Math.sin(ang));
+      var perp = new THREE.Vector3(facing.z, 0, -facing.x);
+      var side = new THREE.Vector3(gx, 3.1, gz).addScaledVector(perp, 8.6).add(new THREE.Vector3(0, 0.6, 0));
+      camera.position.copy(side);
+      camera.lookAt(new THREE.Vector3(gx, 3.1, gz));
+      return;
+    }
+    var az = heading + Math.PI + camAzOff;
+    var lookAt = new THREE.Vector3(gx, 2.85, gz);
+    var horiz = Math.cos(camEl) * camDist;
+    var desired = new THREE.Vector3(
+      gx + Math.sin(az) * horiz,
+      2.85 + Math.sin(camEl) * camDist,
+      gz + Math.cos(az) * horiz
+    );
+    if (firstFrame) { camera.position.copy(desired); firstFrame = false; }
+    else camera.position.lerp(desired, Math.min(1, dt * 2.6));
+    camera.lookAt(lookAt);
+
+    // clock
+    var clockEl = document.getElementById('clock');
+    if (clockEl) {
+      var d = new Date();
+      clockEl.textContent = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ':' + ('0' + d.getSeconds()).slice(-2);
+    }
+  }
+
+  var lastT = performance.now();
+  function animate() {
+    var now = performance.now();
+    var dt = Math.min(0.05, (now - lastT) / 1000);
+    lastT = now;
+    update(dt, (now - clockStart) / 1000);
+    renderer.render(scene, camera);
+    requestAnimationFrame(animate);
+  }
+  animate();
+
+  window.addEventListener('resize', function () {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  /* inspection handle — used for headless verification */
+  window.__giraffe = {
+    giraffe: giraffe, bodyGroup: bodyGroup, neckGroup: neckGroup, headGroup: headGroup,
+    earL: earL, earR: earR, legs: legs, camera: camera, renderer: renderer,
+    body: bodyGroup, getWalkTime: function () { return walkTime; }
+  };
+
+  /* ---------- debug overlay (only with #debug in the URL) ---------- */
+  var dbg = document.getElementById('debug');
+  if (location.hash.indexOf('debug') >= 0 && dbg) {
+    dbg.style.display = 'block';
+    dbg.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+  }
+
+  var dbgTick = 0;
+  function updateDebug() {
+    if (!dbg || dbg.style.display !== 'block') return;
+    if (++dbgTick % 15 !== 0) return;
+    try { updateDebugInner(); } catch (err) { dbg.textContent = 'debug error: ' + err.message; }
+  }
+  function updateDebugInner() {
+    var v = new THREE.Vector3();
+    var info = {
+      cam: [camera.position.x.toFixed(2), camera.position.y.toFixed(2), camera.position.z.toFixed(2)],
+      giraf: [giraffe.position.x.toFixed(2), giraffe.position.z.toFixed(2)],
+      girafYaw: giraffe.rotation.y.toFixed(3),
+      bodyY: bodyGroup.position.y.toFixed(3),
+      legs: []
+    };
+    for (var i = 0; i < legs.length; i++) {
+      legs[i].ref.hoof.getWorldPosition(v);
+      info.legs.push({ kind: legs[i].kind, hoofY: v.y.toFixed(3) });
+    }
+    neckGroup.getWorldPosition(v);
+    info.neckTip = [v.x.toFixed(2), v.y.toFixed(2), v.z.toFixed(2)];
+    info.head = [headGroup.position.x.toFixed(2), headGroup.position.y.toFixed(2), headGroup.position.z.toFixed(2)];
+    info.info = { drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+    info.walkTime = walkTime.toFixed(2);
+    dbg.textContent = JSON.stringify(info, null, 1);
+  }
+  requestAnimationFrame(function dbgLoop() {
+    updateDebug();
+    requestAnimationFrame(dbgLoop);
+  });
+
+})();
+</script>
+</body>
+</html>

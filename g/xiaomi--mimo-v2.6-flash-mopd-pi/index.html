@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Walking Giraffe · Three.js</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; height: 100%; overflow: hidden;
+    background: #cfd9dd; color: #fff;
+    font: 13px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  #c { display: block; width: 100vw; height: 100vh; touch-action: none; }
+  .panel {
+    position: absolute; padding: 10px 13px; border-radius: 10px;
+    background: rgba(16, 20, 24, .48); backdrop-filter: blur(6px);
+    box-shadow: 0 4px 18px rgba(0,0,0,.25);
+    text-shadow: 0 1px 2px rgba(0,0,0,.5);
+    pointer-events: none; user-select: none;
+  }
+  #title { top: 14px; left: 14px; }
+  #title h1 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: .2px; }
+  #title .sub { opacity: .8; font-size: 12px; }
+  #stats { top: 14px; right: 14px; text-align: right; font-variant-numeric: tabular-nums; }
+  #stats b { font-weight: 600; color: #ffe6b8; }
+  #help { bottom: 14px; left: 14px; font-size: 12px; opacity: .92; max-width: 46ch; }
+  kbd {
+    display: inline-block; min-width: 15px; text-align: center;
+    padding: 0 4px; margin: 0 1px; border-radius: 4px;
+    background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.3);
+    font: 11px/16px ui-monospace, Menlo, monospace;
+  }
+  #err {
+    display: none; bottom: 14px; right: 14px; max-width: 50ch;
+    background: rgba(120, 20, 20, .72); font: 11px/1.5 ui-monospace, Menlo, monospace;
+    white-space: pre-wrap;
+  }
+  @media (max-width: 640px) {
+    #help { font-size: 11px; max-width: 30ch; }
+    #title h1 { font-size: 14px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="panel" id="title">
+  <h1>Giraffa camelopardalis</h1>
+  <div class="sub">procedural walking giraffe · Three.js <span id="rev"></span></div>
+</div>
+
+<div class="panel" id="stats">
+  <div><b id="fps">–</b> fps</div>
+  <div><b id="spd">–</b></div>
+  <div>view: <b id="mode">follow</b></div>
+  <div>stride phase: <b id="phase">0%</b></div>
+</div>
+
+<div class="panel" id="help">
+  <kbd>drag</kbd> orbit &nbsp; <kbd>wheel</kbd> zoom &nbsp;
+  <kbd>1</kbd>–<kbd>4</kbd> views &nbsp; <kbd>space</kbd> pause &nbsp;
+  <kbd>↑</kbd><kbd>↓</kbd> speed &nbsp; <kbd>G</kbd> foot markers &nbsp; <kbd>H</kbd> hide
+</div>
+
+<div class="panel" id="err"></div>
+
+<script src="lib/three.min.js"></script>
+<script src="js/util.js"></script>
+<script src="js/textures.js"></script>
+<script src="js/giraffe.js"></script>
+<script src="js/gait.js"></script>
+<script src="js/world.js"></script>
+<script src="js/main.js"></script>
+<script>
+  (function () {
+    var e = document.getElementById('err');
+    window.addEventListener('error', function (ev) {
+      e.style.display = 'block';
+      e.textContent = (ev.message || 'error') + '\n' + (ev.filename || '') + ':' + (ev.lineno || '');
+    });
+    try { document.getElementById('rev').textContent = 'r' + THREE.REVISION; } catch (x) {}
+  })();
+</script>
+</body>
+</html>

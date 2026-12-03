@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Realistic Walking Giraffe &mdash; Three.js</title>
+<style>
+  html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden;
+    background:#a8c6e0; font-family:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #scene { position:fixed; inset:0; display:block; }
+  .panel { position:fixed; z-index:10; background:rgba(20,24,28,.72);
+    color:#f2ede2; border-radius:14px; padding:14px 18px;
+    backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
+    box-shadow:0 6px 24px rgba(0,0,0,.25); }
+  #title { top:16px; left:16px; max-width:340px; }
+  #title h1 { margin:0 0 4px 0; font-size:19px; font-weight:650; letter-spacing:.2px; }
+  #title p { margin:0; font-size:12.5px; line-height:1.5; color:#cfc9ba; }
+  #controls { bottom:16px; left:16px; width:270px; user-select:none; }
+  #controls label { display:block; font-size:12px; color:#cfc9ba; margin-bottom:6px; }
+  #controls .row { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+  #controls .val { float:right; color:#ffd97a; font-variant-numeric:tabular-nums; }
+  input[type=range] { width:100%; accent-color:#e8b04b; }
+  button { background:#e8b04b; color:#221606; border:none; border-radius:8px;
+    padding:6px 12px; font-size:12.5px; font-weight:600; cursor:pointer; flex:1; }
+  button:hover { background:#f5c065; }
+  .chk { display:flex; align-items:center; gap:6px; font-size:12.5px; cursor:pointer; }
+  #hint { position:fixed; z-index:10; bottom:16px; right:16px; font-size:12px;
+    color:rgba(20,24,28,.85); background:rgba(255,255,255,.55); border-radius:10px;
+    padding:8px 12px; pointer-events:none; }
+  #err { position:fixed; z-index:20; inset:0; display:none; align-items:center;
+    justify-content:center; text-align:center; padding:40px; color:#fff; font-size:15px; }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<div class="panel" id="title">
+  <h1>Giraffa camelopardalis reticulata</h1>
+  <p>A life-size reticulated giraffe walking the savanna. Built with Three.js
+     &mdash; procedural coat pattern, 7-vertebra neck, lateral-sequence gait.</p>
+</div>
+
+<div class="panel" id="controls">
+  <label>Walking speed <span class="val" id="speedVal">55%</span></label>
+  <input type="range" id="speed" min="0" max="100" value="55">
+  <div class="row">
+    <button id="pauseBtn">Pause</button>
+    <button id="camBtn">Reset camera</button>
+  </div>
+  <div class="row">
+    <label class="chk"><input type="checkbox" id="follow" checked> Follow camera</label>
+    <label class="chk"><input type="checkbox" id="shadows" checked> Shadows</label>
+  </div>
+</div>
+
+<div id="hint">Drag to orbit &middot; scroll to zoom &middot; space to pause</div>
+<div id="err"><div>Sorry &mdash; WebGL is not available in this browser.<br>Please open this file in a modern browser.</div></div>
+
+<script src="three.min.js"></script>
+<script src="js/textures.js"></script>
+<script src="js/giraffe.js"></script>
+<script src="js/walk.js"></script>
+<script src="js/world.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
