@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Giraffe Walk — Three.js</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #0e1420; }
+  #app { position: fixed; inset: 0; }
+  canvas { display: block; }
+  #hud {
+    position: fixed; left: 14px; bottom: 12px; color: #f4ecd9;
+    font: 12px/1.5 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+    text-shadow: 0 1px 3px rgba(0,0,0,.6); user-select: none; pointer-events: none;
+    opacity: .85;
+  }
+  #hud b { font-size: 14px; letter-spacing: .4px; }
+  #cam {
+    position: fixed; right: 14px; top: 12px; color: #f4ecd9;
+    font: 12px/1.4 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+    text-shadow: 0 1px 3px rgba(0,0,0,.6); user-select: none;
+    background: rgba(20,26,38,.45); border: 1px solid rgba(244,236,217,.25);
+    padding: 6px 10px; border-radius: 8px;
+  }
+  #err {
+    position: fixed; inset: 0; display: none; place-items: center; color: #ffd9d9;
+    font: 14px/1.6 monospace; padding: 40px; text-align: center;
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="hud">
+  <b>Walking giraffe</b><br>
+  drag — orbit &nbsp;·&nbsp; wheel — zoom &nbsp;·&nbsp; C — chase cam / free cam &nbsp;·&nbsp; Space — pause walk
+</div>
+<div id="cam">camera: chase</div>
+<div id="err">Could not load three.min.js — keep it in the same folder as index.html.</div>
+<script src="three.min.js"></script>
+<script>
+  if (typeof THREE === "undefined") {
+    document.getElementById("err").style.display = "grid";
+  }
+</script>
+<script src="giraffe.js"></script>
+</body>
+</html>
