@@ -76,11 +76,13 @@ sides.forEach(function(s){[].forEach.call(s.querySelectorAll('.dupick,.dupick2')
 /* two views: every run, or every model once with the votes of all its runs pooled (?by=model) */
 var BY='run';function by(v){BY=v;$('dubr').setAttribute('aria-pressed',v==='run');$('dubm').setAttribute('aria-pressed',v==='model');ranking()}
 $('dubr').onclick=function(){by('run')};$('dubm').onclick=function(){by('model')};
+/* counts with the page's thousands separator (34.397 / 34,397); points stay plain like Elo numbers */
+function num(v){return Number(v).toLocaleString(document.documentElement.lang==='de'?'de-DE':'en-US')}
 function ranking(){var M=BY==='model';fetch((root.dataset.api||API)+'/ranking'+(M?'?by=model':'')).then(function(r){return r.json()}).then(function(d){if(M!==(BY==='model'))return;
- $('durd').textContent=(d.rows.length?(M?T.rank_dm:T.rank_d):T.rank_empty).replace('{n}',d.min).replace('{v}',d.votes).replace('{p}',d.prov||50);
+ $('durd').textContent=(d.rows.length?(M?T.rank_dm:T.rank_d):T.rank_empty).replace('{n}',d.min).replace('{v}',num(d.votes)).replace('{p}',d.prov||50);
  $('durt').tBodies[0].innerHTML=d.rows.map(function(x,i){/* provisional runs (few duels) show the range of ranks they will probably end up in */
   var rk=x.prov?(x.best===x.worst?x.best:x.best+'–'+x.worst):(x.rank||i+1);
-  return '<tr'+(x.prov?' class="prov"':'')+'><td>'+rk+'</td><td><a href="'+(x.stem?MAIN+'#m-'+encodeURIComponent(x.stem):QUANT)+'">'+esc(x.name)+'</a>'+(x.open?' <span class="tag ow otag" title="Open Weights">Open</span>':'')+' <span class="muted">· '+(M?(x.runs===1?T.runs1:T.runs.replace('{n}',x.runs)):(x.h==='pi'?'pi':'OpenCode'))+'</span>'+(x.prov?' <span class="ptag">'+T.prov+'</span>':'')+'</td><td>'+x.elo+'</td><td>'+x.n+'</td></tr>'}).join('');
+  return '<tr'+(x.prov?' class="prov"':'')+'><td>'+rk+'</td><td><a href="'+(x.stem?MAIN+'#m-'+encodeURIComponent(x.stem):QUANT)+'">'+esc(x.name)+'</a>'+(x.open?' <span class="tag ow otag" title="Open Weights">Open</span>':'')+' <span class="muted">· '+(M?(x.runs===1?T.runs1:T.runs.replace('{n}',x.runs)):(x.h==='pi'?'pi':'OpenCode'))+'</span>'+(x.prov?' <span class="ptag">'+T.prov+'</span>':'')+'</td><td>'+x.elo+'</td><td>'+num(x.n)+'</td></tr>'}).join('');
  $('durw').hidden=!d.rows.length;jump()}).catch(function(){$('durd').textContent=T.rank_empty})}
 /* a link from the main page (#rangliste / #ranking): the browser jumps before the table is filled, so jump once more when it is */
 var jumped=false;function jump(){var h=location.hash.slice(1),el=h&&document.getElementById(h),sec=el&&el.closest('.durank');if(jumped||!sec)return;jumped=true;sec.scrollIntoView()}
