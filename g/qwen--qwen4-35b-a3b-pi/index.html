@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Walking Giraffe — Three.js</title>
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; background: #87b5d9; }
+  #info {
+    position: absolute; top: 10px; left: 10px; color: #fff;
+    font-family: system-ui, sans-serif; font-size: 13px;
+    background: rgba(0,0,0,0.35); padding: 8px 12px; border-radius: 8px;
+    user-select: none; pointer-events: none; line-height: 1.5;
+  }
+</style>
+</head>
+<body>
+<div id="info">
+  🦒 <b>Walking giraffe</b><br>
+  Drag — orbit camera &nbsp;|&nbsp; Scroll — zoom<br>
+  <label><input type="checkbox" id="runToggle"> Trot (faster gait)</label>
+</div>
+<script src="three.min.js"></script>
+<script>
+'use strict';
+
+// ---------------------------------------------------------------- renderer
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x8fbfe8);
+scene.fog = new THREE.Fog(0x8fbfe8, 45, 130);
+
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 300);
+
+// ---------------------------------------------------------------- lights
+const hemi = new THREE.HemisphereLight(0xbfd9ff, 0x8a7a52, 0.55);
+scene.add(hemi);
+
+const sun = new THREE.DirectionalLight(0xfff2d8, 1.1);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -18;
+sun.shadow.camera.right = 18;
+sun.shadow.camera.top = 18;
+sun.shadow.camera.bottom = -18;
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 80;
+sun.shadow.bias = -0.0005;
+scene.add(sun);
+scene.add(sun.target);
+
+// ---------------------------------------------------------------- materials
+const M = {
+  coat:   new THREE.MeshStandardMaterial({ color: 0xc8923c, roughness: 0.85 }),
+  patch:  new THREE.MeshStandardMaterial({ color: 0x7a4a1e, roughness: 0.9 }),
+  cream:  new THREE.MeshStandardMaterial({ color: 0xf0dcae, roughness: 0.9 }),
+  hoof:   new THREE.MeshStandardMaterial({ color: 0x3a2c1c, roughness: 0.7 }),
+  eye:    new THREE.MeshStandardMaterial({ color: 0x1a1208, roughness: 0.3 }),
+  hornTip: new THREE.MeshStandardMaterial({ color: 0x5c3b1c, roughness: 0.8 }),
+  ground: new THREE.MeshStandardMaterial({ color: 0x8a9a52, roughness: 1 }),
+  trunk:  new THREE.MeshStandardMaterial({ color: 0x6e4b28, roughness: 1 }),
+  leaf:   new THREE.MeshStandardMaterial({ color: 0x5d7a35, roughness: 1 }),
+  rock:   new THREE.MeshStandardMaterial({ color: 0x8f8b84, roughness: 1 }),
+};
+
+// helper: shadow flags
+function sh(mesh) { mesh.castShadow = true; mesh.receiveShadow = true; return mesh; }
+
+// ---------------------------------------------------------------- environment
+{
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(140, 48), M.ground);
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  // scattered acacia-style trees, rocks and grass tufts
+  const rnd = mulberry32(1234);
+  function tree(x, z, s) {
+    const g = new THREE.Group();
+    const trunk = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.12 * s, 0.2 * s, 2.4 * s, 6), M.trunk));
+    trunk.position.y = 1.2 * s;
+    const canopy = sh(new THREE.Mesh(new THREE.CylinderGeometry(2.0 * s, 1.4 * s, 0.55 * s, 8), M.leaf));
+    canopy.position.y = 2.6 * s;
+    const canopy2 = sh(new THREE.Mesh(new THREE.CylinderGeometry(1.3 * s, 1.8 * s, 0.45 * s, 8), M.leaf));
+    canopy2.position.y = 3.0 * s;
+    g.add(trunk, canopy, canopy2);
+    g.position.set(x, 0, z);
+    g.rotation.y = rnd() * Math.PI * 2;
+    scene.add(g);
+  }
+  function rock(x, z, s) {
+    const r = sh(new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), M.rock));
+    r.position.set(x, s * 0.5, z);
+    r.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3);
+    scene.add(r);
+  }
+  function grass(x, z) {
+    const g = new THREE.Group();
+    for (let i = 0; i < 4; i++) {
+      const b = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.5, 4), M.leaf);
+      b.position.set((rnd() - 0.5) * 0.3, 0.25, (rnd() - 0.5) * 0.3);
+      b.rotation.z = (rnd() - 0.5) * 0.5;
+      g.add(b);
+    }
+    g.position.set(x, 0, z);
+    scene.add(g);
+  }
+  for (let i = 0; i < 14; i++) {
+    const a = rnd() * Math.PI * 2, d = 18 + rnd() * 55;
+    tree(Math.cos(a) * d, Math.sin(a) * d, 0.8 + rnd() * 1.1);
+  }
+  for (let i = 0; i < 16; i++) {
+    const a = rnd() * Math.PI * 2, d = 8 + rnd() * 50;
+    rock(Math.cos(a) * d, Math.sin(a) * d, 0.3 + rnd() * 0.8);
+  }
+  for (let i = 0; i < 90; i++) {
+    const a = rnd() * Math.PI * 2, d = 3 + rnd() * 45;
+    grass(Math.cos(a) * d, Math.sin(a) * d);
+  }
+}
+
+// deterministic PRNG
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ---------------------------------------------------------------- giraffe
+const giraffe = new THREE.Group();
+scene.add(giraffe);
+
+const SPOT_RND = mulberry32(77);
+
+// scatter flattened spots on an ellipsoid-ish surface
+function addSpots(parent, count, radiusFn, scale, upBias) {
+  for (let i = 0; i < count; i++) {
+    const { pos, normal } = radiusFn(SPOT_RND());
+    const spot = new THREE.Mesh(new THREE.SphereGeometry(1, 7, 6), M.patch);
+    spot.scale.set(scale * (0.6 + SPOT_RND() * 0.8), scale * (0.6 + SPOT_RND() * 0.8), scale * 0.18);
+    spot.position.copy(pos).addScaledVector(normal, -scale * 0.04);
+    spot.lookAt(pos.clone().add(normal));
+    spot.rotateZ(SPOT_RND() * Math.PI);
+    parent.add(spot);
+  }
+}
+
+// ---- body
+const bodyPivot = new THREE.Group();       // bobbing / rocking
+bodyPivot.position.y = 3.05;
+giraffe.add(bodyPivot);
+
+const body = new THREE.Group();
+bodyPivot.add(body);
+
+const torso = sh(new THREE.Mesh(new THREE.SphereGeometry(1, 20, 16), M.coat));
+torso.scale.set(1.55, 1.05, 1.0);
+body.add(torso);
+
+// belly patch (cream underside)
+const belly = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45), M.cream);
+belly.scale.set(1.5, 1.03, 0.97);
+body.add(belly);
+
+// spots on torso (front = +z)
+addSpots(body, 46, (r) => {
+  const theta = r * Math.PI * 2;                    // around
+  const phi = Math.acos(1 - 2 * r * 0.85 - 0.08);   // avoid extremes
+  const n = new THREE.Vector3(
+    Math.sin(phi) * Math.cos(theta),
+    Math.cos(phi) * 0.9,
+    Math.sin(phi) * Math.sin(theta)
+  ).normalize();
+  return { pos: new THREE.Vector3(n.x * 1.55, n.y * 1.05, n.z * 1.0), normal: n };
+}, 0.21);
+
+// shoulder & hip humps
+for (const s of [-1, 1]) {
+  const hump = sh(new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), M.coat));
+  hump.position.set(0, 0.72, s * 1.0);
+  hump.scale.set(1.1, 0.7, 1.1);
+  body.add(hump);
+}
+
+// ---- neck
+const neckPivot = new THREE.Group();
+neckPivot.position.set(0, 0.45, 1.05);
+body.add(neckPivot);
+
+const NECK_LEN = 2.6;
+const neck = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.48, NECK_LEN, 12), M.coat));
+neck.geometry.translate(0, NECK_LEN / 2, 0);
+neck.rotation.x = 0.35; // slight lean back at base handled by pivot rotation
+neckPivot.add(neck);
+
+// mane along the back of the neck
+for (let i = 0; i < 9; i++) {
+  const t = i / 8;
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.26, 0.2), M.patch);
+  m.position.set(0, NECK_LEN * t - 0.05, -0.45 + 0.16 * t);
+  m.position.applyAxisAngle(new THREE.Vector3(1, 0, 0), 0.35);
+  m.rotation.x = 0.35;
+  neckPivot.add(m);
+}
+
+// spots on neck
+addSpots(neck, 18, (r) => {
+  const y = 0.25 + r * (NECK_LEN - 0.5);
+  const a = (SPOT_RND() < 0.5 ? 1 : -1) * (0.9 + SPOT_RND() * 1.3); // side/front bias
+  const rad = 0.55 - 0.21 * (y / NECK_LEN);
+  const n = new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
+  return { pos: new THREE.Vector3(n.x * rad, y, n.z * rad), normal: n };
+}, 0.13);
+
+// ---- head
+const headPivot = new THREE.Group();
+headPivot.position.set(0, NECK_LEN, 0);
+headPivot.rotation.x = 0.35;
+neckPivot.add(headPivot);
+
+const head = new THREE.Group();
+headPivot.add(head);
+
+const skull = sh(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.75), M.coat));
+skull.position.set(0, 0.05, 0.28);
+head.add(skull);
+
+const muzzle = sh(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.28, 0.35), M.cream));
+muzzle.position.set(0, -0.05, 0.72);
+head.add(muzzle);
+
+const nose = sh(new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.14), M.patch));
+nose.position.set(0, 0.02, 0.92);
+head.add(nose);
+
+// eyes
+for (const s of [-1, 1]) {
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), M.eye);
+  eye.position.set(s * 0.21, 0.14, 0.55);
+  head.add(eye);
+  const brow = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.05, 0.16), M.patch);
+  brow.position.set(s * 0.2, 0.26, 0.52);
+  head.add(brow);
+}
+
+// ossicones (horns)
+for (const s of [-1, 1]) {
+  const o = new THREE.Group();
+  const stem = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.34, 8), M.coat));
+  stem.position.y = 0.17;
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), M.hornTip);
+  tip.position.y = 0.37;
+  o.add(stem, tip);
+  o.position.set(s * 0.13, 0.28, 0.12);
+  o.rotation.z = -s * 0.15;
+  head.add(o);
+}
+
+// ears
+for (const s of [-1, 1]) {
+  const ear = sh(new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), M.coat));
+  ear.scale.set(1, 0.45, 0.28);
+  ear.position.set(s * 0.36, 0.3, 0.02);
+  ear.rotation.z = s * 0.9;
+  ear.name = 'ear' + (s > 0 ? 'R' : 'L');
+  head.add(ear);
+}
+
+// ---- tail (2 segments)
+const tailBase = new THREE.Group();
+tailBase.position.set(0, 0.45, -1.45);
+body.add(tailBase);
+const tail1 = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 0.9, 8), M.coat));
+tail1.geometry.translate(0, -0.45, 0);
+tailBase.add(tail1);
+const tailTip = new THREE.Group();
+tailTip.position.y = -0.9;
+tailBase.add(tailTip);
+const tail2 = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.8, 8), M.coat));
+tail2.geometry.translate(0, -0.4, 0);
+tailTip.add(tail2);
+const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), M.patch);
+tuft.scale.y = 1.6;
+tuft.position.y = -0.85;
+tailTip.add(tuft);
+
+// ---- legs
+// Giraffes pace: same-side legs move together (LF leads LB slightly).
+const LEG_L1 = 1.55, LEG_L2 = 1.5;
+const legs = [];
+
+function makeLeg(side, front, phase) {
+  // side: -1 left, +1 right ; front: true front
+  const hip = new THREE.Group();
+  const x = side * 0.72;
+  const z = front ? 1.0 : -1.0;
+  hip.position.set(x, -0.35, z);
+  body.add(hip);
+
+  const upper = new THREE.Group();
+  hip.add(upper);
+  const upperMesh = sh(new THREE.Mesh(new THREE.CylinderGeometry(front ? 0.24 : 0.2, 0.14, LEG_L1, 10), M.coat));
+  upperMesh.geometry.translate(0, -LEG_L1 / 2, 0);
+  upper.add(upperMesh);
+
+  const knee = new THREE.Group();
+  knee.position.y = -LEG_L1;
+  upper.add(knee);
+  const lowerMesh = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, LEG_L2, 8), M.coat));
+  lowerMesh.geometry.translate(0, -LEG_L2 / 2, 0);
+  knee.add(lowerMesh);
+  // knee knob
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 6), M.coat);
+  knee.add(knob);
+
+  const hoof = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.22, 8), M.hoof));
+  hoof.position.y = -LEG_L2 - 0.08;
+  knee.add(hoof);
+
+  const leg = { hip, upper, knee, phase, side, front };
+  legs.push(leg);
+  return leg;
+}
+
+makeLeg(-1, true, 0.0);
+makeLeg(-1, false, 0.18);
+makeLeg(1, true, 0.5);
+makeLeg(1, false, 0.68);
+
+// ---------------------------------------------------------------- gait
+let walkT = 0;
+const walkSpeedWalk = 0.55;   // cycles per second
+const walkSpeedTrot = 1.0;
+let trotting = false;
+document.getElementById('runToggle').addEventListener('change', e => { trotting = e.target.checked; });
+
+// circular path so the giraffe keeps a nice camera framing
+const PATH_R = 11;
+let pathA = 0;
+
+function animateGait(dt) {
+  const w = trotting ? walkSpeedTrot : walkSpeedWalk;
+  walkT += dt * w;
+  const ph = walkT * Math.PI * 2; // one full cycle
+
+  // advance along the path (stride length ~ scaled to cycle)
+  const stride = trotting ? 2.2 : 1.35;              // path-units per cycle
+  pathA += dt * w * (stride / PATH_R);
+  giraffe.position.set(Math.cos(pathA) * PATH_R, 0, Math.sin(pathA) * PATH_R);
+  giraffe.rotation.y = -pathA; // tangent direction (+z of model along motion)
+
+  // body bob & sway — two beats per cycle (each leg pair)
+  bodyPivot.position.y = 3.05 + Math.sin(ph * 2 + 0.6) * 0.045 + Math.sin(ph) * 0.03;
+  bodyPivot.rotation.z = Math.sin(ph) * 0.035;       // lateral rock
+  bodyPivot.rotation.x = Math.sin(ph * 2 + 1.2) * 0.02 + (trotting ? 0.04 : 0.015);
+
+  // legs — pace gait
+  for (const leg of legs) {
+    const p = ph + leg.phase * Math.PI * 2;
+    // swing: hip rotates around X. Giraffe forward = +z.
+    leg.upper.rotation.x = Math.sin(p) * (trotting ? 0.55 : 0.42);
+    // knee bends mainly during the forward swing (lifting the foot)
+    const lift = Math.max(0, Math.sin(p + 0.9));
+    leg.knee.rotation.x = lift * (trotting ? 1.15 : 0.85) + 0.04;
+    leg.hip.rotation.z = 0; // keep legs vertical
+  }
+
+  // neck & head compensation
+  neckPivot.rotation.x = -0.12 + Math.sin(ph * 2 + 0.9) * 0.06;
+  neckPivot.rotation.y = Math.sin(ph + 0.4) * 0.07;
+  headPivot.rotation.x = -0.23 - Math.sin(ph * 2 + 0.9) * 0.05 + (trotting ? -0.28 : 0);
+
+  // tail swish
+  tailBase.rotation.z = Math.sin(walkT * 2.3) * 0.35;
+  tailBase.rotation.x = -0.5 + Math.sin(walkT * 1.7 + 1) * 0.15;
+  tailTip.rotation.z = Math.sin(walkT * 2.3 - 0.9) * 0.45;
+  tailTip.rotation.x = 0.3 + Math.sin(walkT * 1.9) * 0.2;
+
+  // occasional ear twitch
+  const twitch = Math.max(0, Math.sin(walkT * 0.9) - 0.93) * 14;
+  head.getObjectByName('earL').rotation.x = twitch * Math.sin(walkT * 25);
+  head.getObjectByName('earR').rotation.x = twitch * Math.sin(walkT * 25 + 1.3);
+}
+
+// ---------------------------------------------------------------- camera
+const cam = { theta: 0.7, phi: 1.18, dist: 17, target: new THREE.Vector3(), init: false };
+let dragging = false, lastX = 0, lastY = 0;
+
+renderer.domElement.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
+window.addEventListener('pointerup', () => dragging = false);
+window.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  cam.theta -= (e.clientX - lastX) * 0.006;
+  cam.phi = THREE.MathUtils.clamp(cam.phi - (e.clientY - lastY) * 0.004, 0.35, 1.52);
+  lastX = e.clientX; lastY = e.clientY;
+});
+window.addEventListener('wheel', e => {
+  cam.dist = THREE.MathUtils.clamp(cam.dist + e.deltaY * 0.012, 6, 40);
+}, { passive: true });
+
+function updateCamera() {
+  if (!cam.init) { cam.target.set(giraffe.position.x, 3.8, giraffe.position.z); cam.init = true; }
+  cam.target.lerp(new THREE.Vector3(giraffe.position.x, 3.8, giraffe.position.z), 0.12);
+  camera.position.set(
+    cam.target.x + cam.dist * Math.sin(cam.phi) * Math.cos(cam.theta),
+    cam.target.y + cam.dist * Math.cos(cam.phi),
+    cam.target.z + cam.dist * Math.sin(cam.phi) * Math.sin(cam.theta)
+  );
+  camera.lookAt(cam.target);
+  // keep the sun/shadow box around the giraffe
+  sun.position.set(giraffe.position.x + 12, 20, giraffe.position.z + 8);
+  sun.target.position.copy(giraffe.position);
+}
+
+// ---------------------------------------------------------------- loop
+const clock = new THREE.Clock();
+function tick() {
+  requestAnimationFrame(tick);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  animateGait(dt);
+  updateCamera();
+  renderer.render(scene, camera);
+}
+tick();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
