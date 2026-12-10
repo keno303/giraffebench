@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Walking Giraffe — Three.js</title>
+<style>
+  html, body { margin: 0; overflow: hidden; }
+  canvas { display: block; }
+  #hint { position: fixed; left: 16px; bottom: 16px; color: #fff; font-family: system-ui, sans-serif;
+          font-size: 13px; text-shadow: 0 1px 4px #000, 0 0 1px #000; pointer-events: none; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ---------------- Renderer / Scene / Camera ---------------- */
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9fc4f0);
+scene.fog = new THREE.FogExp2(0x9fc4f0, 0.008);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+document.body.appendChild(renderer.domElement);
+
+const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.5, 2000);
+camera.position.set(7.5, 5.5, 11);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 3.6, 0);
+controls.maxDistance = 40;
+controls.minDistance = 8;
+controls.enablePan = false;
+controls.update();
+
+/* ---------------- Lights ---------------- */
+scene.add(new THREE.HemisphereLight(0xffffff, 0x7f9fd4, 1.1));
+
+const sun = new THREE.DirectionalLight(0xfff0cf, 3.2);
+sun.position.set(14, 22, 12);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -25;
+sun.shadow.camera.right = 25;
+sun.shadow.camera.top = 35;
+sun.shadow.camera.bottom = -10;
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 100;
+scene.add(sun);
+
+/* ---------------- Ground ---------------- */
+const groundGeo = new THREE.PlaneGeometry(400, 400);
+const groundMat = new THREE.MeshStandardMaterial({ color: 0x6aa84f, roughness: 0.95 });
+const ground = new THREE.Mesh(groundGeo, groundMat);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+/* ---------------- Giraffe ---------------- */
+const giraffe = new THREE.Group();
+scene.add(giraffe);
+
+const skinMat = new THREE.MeshStandardMaterial({ color: 0xe6b566, roughness: 0.72, metalness: 0.0 });
+const darkMat = new THREE.MeshStandardMaterial({ color: 0x4a2c14, roughness: 0.75 });
+const hoofMat = new THREE.MeshStandardMaterial({ color: 0x2a1a0f, roughness: 0.55 });
+
+/* body */
+const bodyGeo = new THREE.SphereGeometry(1, 48, 32);
+const body = new THREE.Mesh(bodyGeo, skinMat);
+body.scale.set(0.85, 1.15, 1.9);
+body.position.set(0, 3.5, 0);
+body.castShadow = true;
+body.receiveShadow = true;
+giraffe.add(body);
+
+/* legs */
+const legLength = 2.4;
+const legs = [];
+
+function makeLeg(x, z, phase) {
+  const hip = new THREE.Group();
+  hip.position.set(x, 2.55, z);
+  giraffe.add(hip);
+
+  const geo = new THREE.CylinderGeometry(0.30, 0.24, legLength, 16);
+  geo.translate(0, -legLength / 2, 0); // top of leg at pivot
+  const leg = new THREE.Mesh(geo, skinMat);
+  leg.castShadow = true;
+  leg.receiveShadow = true;
+  hip.add(leg);
+
+  const hoofGeo = new THREE.CylinderGeometry(0.36, 0.40, 0.24, 16);
+  hoofGeo.translate(0, -legLength - 0.12, 0);
+  const hoof = new THREE.Mesh(hoofGeo, hoofMat);
+  hoof.castShadow = true;
+  hip.add(hoof);
+
+  legs.push({ hip, phase });
+  return hip;
+}
+
+makeLeg(-0.62,  0.9, 0);
+makeLeg( 0.62,  0.9, Math.PI);
+makeLeg(-0.62, -0.9, Math.PI);
+makeLeg( 0.62, -0.9, 0);
+
+/* body spots */
+function addSpot(x, y, z, s) {
+  const spotGeo = new THREE.SphereGeometry(0.32, 16, 12);
+  const spot = new THREE.Mesh(spotGeo, darkMat);
+  spot.position.set(x, y, z);
+  spot.scale.set(1, 1, 1);
+  spot.castShadow = true;
+  giraffe.add(spot);
+}
+addSpot(-0.55, 3.1, -0.7, 1.0);
+addSpot(-0.75, 4.1,  0.2, 1.2);
+addSpot(-0.5,  3.0,  0.8, 0.9);
+addSpot( 0.55, 3.1, -0.6, 1.0);
+addSpot( 0.78, 3.9,  0.4, 1.1);
+addSpot( 0.5,  4.0, -0.9, 0.9);
+addSpot(-0.2,  4.5,  0.5, 0.8);
+addSpot( 0.2,  2.7, -0.9, 0.85);
+
+/* neck */
+const neckLength = 2.8;
+const neckGeo = new THREE.CylinderGeometry(0.60, 0.42, neckLength, 24);
+neckGeo.translate(0, neckLength / 2, 0);
+const neck = new THREE.Mesh(neckGeo, skinMat);
+neck.castShadow = true;
+neck.receiveShadow = true;
+
+const neckGroup = new THREE.Group();
+neckGroup.position.set(0, 4.35, -0.10);
+neckGroup.rotation.x = 0.15;
+giraffe.add(neckGroup);
+neckGroup.add(neck);
+
+/* head */
+const headGroup = new THREE.Group();
+headGroup.position.set(0, neckLength - 0.20, 0);
+headGroup.rotation.x = 0.45;
+neckGroup.add(headGroup);
+
+const headGeo = new THREE.SphereGeometry(0.65, 32, 24);
+const head = new THREE.Mesh(headGeo, skinMat);
+head.scale.set(0.78, 0.90, 1.15);
+head.castShadow = true;
+head.receiveShadow = true;
+headGroup.add(head);
+
+const muzzleGeo = new THREE.SphereGeometry(0.38, 20, 16);
+const muzzle = new THREE.Mesh(muzzleGeo, skinMat);
+muzzle.position.set(0, -0.08, 0.88);
+muzzle.scale.set(1.0, 0.85, 1.45);
+muzzle.castShadow = true;
+headGroup.add(muzzle);
+
+// eyes
+for (const side of [-1, 1]) {
+  const eyeGeo = new THREE.SphereGeometry(0.10, 12, 10);
+  const eye = new THREE.Mesh(eyeGeo, darkMat);
+  eye.position.set(side * 0.38, 0.20, 0.42);
+  headGroup.add(eye);
+}
+
+// ears
+for (const side of [-1, 1]) {
+  const earGeo = new THREE.ConeGeometry(0.16, 0.55, 8);
+  const ear = new THREE.Mesh(earGeo, skinMat);
+  ear.position.set(side * 0.36, 0.62, -0.05);
+  ear.rotation.y = side * 0.25;
+  ear.castShadow = true;
+  headGroup.add(ear);
+}
+
+/* ---------------- Animation ---------------- */
+let t0 = performance.now();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const T = (performance.now() - t0) * 0.001;
+
+  // walking: alternate swing on each leg
+  for (const { hip, phase } of legs) {
+    hip.rotation.x = Math.sin(T * 2.2 + phase) * 0.45;
+  }
+
+  // gentle body bob
+  giraffe.position.y = Math.sin(T * 2.2) * 0.05;
+  giraffe.rotation.z = Math.sin(T * 1.1) * 0.02;
+
+  // head/neck sway
+  headGroup.rotation.x = 0.45 + Math.sin(T * 1.7) * 0.06;
+
+  renderer.render(scene, camera);
+}
+
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
