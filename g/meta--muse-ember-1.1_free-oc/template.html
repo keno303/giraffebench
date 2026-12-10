@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Walking Giraffe — Three.js</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#d9c49a;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#fff;}
+  #app{position:fixed;inset:0;}
+  canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab;}
+  canvas.dragging{cursor:grabbing;}
+  .hud{position:fixed;z-index:10;pointer-events:none;}
+  .card{pointer-events:auto;background:rgba(38,28,18,.58);backdrop-filter:blur(10px) saturate(1.1);-webkit-backdrop-filter:blur(10px) saturate(1.1);border:1px solid rgba(255,255,255,.16);border-radius:14px;box-shadow:0 10px 32px rgba(30,18,5,.28);}
+  #titleCard{top:16px;left:16px;padding:12px 16px 11px;max-width:340px;}
+  #titleCard h1{margin:0;font-size:19px;letter-spacing:.02em;font-weight:650;text-shadow:0 1px 8px rgba(0,0,0,.4);}
+  #titleCard p{margin:5px 0 0;font-size:12px;line-height:1.45;color:rgba(255,244,220,.88);}
+  #titleCard p b{color:#ffe9b8;font-weight:650;}
+  #controls{left:16px;bottom:16px;padding:11px 13px;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;max-width:min(640px,calc(100vw - 32px));}
+  .btn{pointer-events:auto;appearance:none;border:1px solid rgba(255,255,255,.18);background:rgba(255,250,235,.13);color:#fff8e8;border-radius:999px;padding:7px 13px;font-size:12.5px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s;}
+  .btn:hover{background:rgba(255,250,235,.25);}
+  .btn.active{background:#e9b558;color:#33210c;border-color:#ffd98a;}
+  .sep{width:1px;height:22px;background:rgba(255,255,255,.18);}
+  .speedBox{display:flex;align-items:center;gap:8px;font-size:12px;color:rgba(255,244,220,.9);pointer-events:auto;}
+  .speedBox input[type=range]{width:118px;accent-color:#e9b558;cursor:pointer;}
+  #speedVal{font-variant-numeric:tabular-nums;min-width:76px;color:#ffe9b8;font-weight:650;}
+  #hint{right:16px;bottom:16px;padding:8px 12px;font-size:11.5px;color:rgba(255,244,220,.85);border-radius:999px;}
+  #err{position:fixed;inset:auto 16px 16px 16px;z-index:20;display:none;padding:14px 18px;font-size:14px;line-height:1.5;}
+  #loading{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:linear-gradient(#9fc3e8,#e8d5a8 62%,#c8a96f);transition:opacity .35s;color:#4a3517;}
+  #loading.done{opacity:0;pointer-events:none;}
+  .spin{width:44px;height:44px;border-radius:50%;border:4px solid rgba(90,60,20,.25);border-top-color:#7a4a1c;animation:sp 0.9s linear infinite;}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  #loading p{margin:0;font-size:14px;font-weight:600;letter-spacing:.03em;}
+  @media (max-width:1020px){
+    #hint{display:none;}
+  }
+  @media (max-width:640px){
+    #titleCard{max-width:calc(100vw - 32px);padding:9px 13px;}
+    #titleCard p{display:none;}
+    #hint{display:none;}
+    #controls{gap:7px 8px;padding:9px 10px;}
+    .btn{padding:6px 10px;font-size:11.5px;}
+    .speedBox input[type=range]{width:76px;}
+    #speedVal{min-width:68px;}
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="loading"><div class="spin"></div><p>Building the savanna…</p></div>
+
+<div class="hud card" id="titleCard">
+  <h1>Walking Giraffe</h1>
+  <p>A reticulated giraffe at a walk. Note the <b>pacing gait</b>: both legs on the same side
+     swing together, so the body rolls gently from side to side — drag to inspect the footfall.</p>
+</div>
+
+<div class="hud card" id="controls">
+  <button class="btn active" id="pauseBtn" type="button">❚❚ Pause gait</button>
+  <div class="sep"></div>
+  <button class="btn viewBtn active" data-view="hero" type="button">3/4 view</button>
+  <button class="btn viewBtn" data-view="side" type="button">Side gait</button>
+  <button class="btn viewBtn" data-view="front" type="button">Front</button>
+  <button class="btn viewBtn" data-view="head" type="button">Head</button>
+  <div class="sep"></div>
+  <label class="speedBox">Speed
+    <input id="speed" type="range" min="30" max="180" value="100" step="1" aria-label="Walking speed">
+    <span id="speedVal">1.00× · 1.5 m/s</span>
+  </label>
+  <button class="btn active" id="orbitBtn" type="button">Auto-orbit</button>
+  <button class="btn" id="lightBtn" type="button">Golden hour</button>
+</div>
+
+<div class="hud card" id="hint">Drag to orbit · Scroll / pinch to zoom · Right-drag to pan · Space pauses</div>
+<div class="card" id="err"></div>
+
+<script>/*__THREE_JS__*/</script>
+<script>/*__APP_JS__*/</script>
+</body>
+</html>
