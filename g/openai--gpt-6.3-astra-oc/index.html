@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Giraffe — A walk on the savanna</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="world" aria-label="A giraffe walking across a sunlit savanna. Drag to orbit, scroll to zoom, double-click for a closer look. Press H to hide or show controls."></canvas>
+  <header>
+    <h1>Giraffe</h1>
+    <div class="species">Giraffa camelopardalis</div>
+  </header>
+  <aside>
+    <button id="sound" title="Enable sound" aria-label="Enable sound">
+      <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 9q2.6 3 0 6M19 6q5.5 6 0 12"/></svg>
+    </button>
+    <button id="full" title="Full screen" aria-label="Full screen">
+      <svg viewBox="0 0 24 24"><path class="off" d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/><path class="on" d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5"/></svg>
+    </button>
+  </aside>
+  <nav aria-label="Animation controls">
+    <button id="play" title="Pause (Space)" aria-label="Pause">
+      <svg viewBox="0 0 24 24" class="solid"><path class="off" d="M6 5Q6 4 7 4h2.5q1 0 1 1v14q0 1-1 1H7q-1 0-1-1zm7.5 0q0-1 1-1H17q1 0 1 1v14q0 1-1 1h-2.5q-1 0-1-1z"/><path class="on" d="M6 5Q6 3 8 4l12 7q1.5 1 0 2L8 20q-2 1-2-1z"/></svg>
+    </button>
+    <label for="rate">Speed</label>
+    <input type="range" min="0.25" max="2" value="1" step="0.05" id="rate">
+    <output for="rate" id="speed">1×</output>
+    <div class="rule"></div>
+    <button id="reset" title="Reset view (R)" aria-label="Reset view">
+      <svg viewBox="0 0 24 24"><path d="M3.5 10A8.5 8.5 0 1 1 5 17M3.5 4.5v5.7h5.7"/></svg>
+    </button>
+  </nav>
+  <script src="three.min.js"></script>
+  <script src="sculpt.js"></script>
+  <script src="coat.js"></script>
+  <script src="head.js"></script>
+  <script src="giraffe.js"></script>
+  <script src="terrain.js"></script>
+  <script src="plants.js"></script>
+  <script src="savanna.js"></script>
+  <script src="details.js"></script>
+  <script src="audio.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>
