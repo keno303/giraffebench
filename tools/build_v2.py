@@ -327,9 +327,9 @@ def panel(r, de, hidden):
 
 def gallery(lang, runs):
     de=lang=='de'
-    title='Am Wasserloch' if de else 'At the waterhole'
-    intro=('Welches KI-Modell animiert Mutter und Kalb in Three.js am überzeugendsten?' if de else
-           'Which AI model creates the most convincing Three.js animation of a giraffe and her calf?')
+    title='2.0-Prompt (komplexer)' if de else '2.0 prompt (more complex)'
+    intro=('Welches LLM programmiert die überzeugendste Giraffe in Three.js?' if de else
+           'Which LLM builds the most convincing giraffe in Three.js?')
     show= 'Prompt ansehen' if de else 'View prompt'
     page=f'''<div class="wrap"><section class="intro"><div><h2>{title}</h2><p>{intro}</p></div>
 <details><summary><code aria-hidden="true">&gt;_</code> {show}</summary><div class="prompt">{prompt(de)}</div></details></section></div>'''

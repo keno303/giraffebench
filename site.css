@@ -582,3 +582,10 @@ body:not(.comparing) #g.parallel .card:not(:has(>.run:not([hidden])~.run:not([hi
  .bfoot #parallel{font-size:11px;gap:4px}
  .bfoot #dall{font-size:11px}
 }
+/* Edition switch 1.0 / 2.0: large enough to be seen as a control (14 Dec 2026). */
+.top .edition,.top h1 small{font-size:17px;font-weight:750;line-height:1.3;padding:7px 13px;border-radius:8px;margin-left:8px;vertical-align:middle}
+.top .edition{color:var(--fg);box-shadow:inset 0 0 0 1.5px var(--line)}
+.top .edition:hover{color:var(--accent);box-shadow:inset 0 0 0 1.5px var(--accent);background:none}
+.top h1 small+.edition,.top .edition+small{margin-left:6px}
+@media(max-width:470px){.top .edition,.top h1 small{font-size:15px;padding:6px 10px;margin-left:6px}}
+@media(max-width:405px){.top .edition,.top h1 small{font-size:14px;padding:5px 8px;margin-left:4px}}
