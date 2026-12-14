@@ -218,6 +218,12 @@ def panel(r, de, hidden):
         return format(int(v),',').replace(',', '.' if de else ',') if v not in (None,'') else '–'
     def dec(v):
         return str(v).replace('.',',') if de else str(v)
+    def day(d):
+        # Same date format as Classic: 3. Dezember 2026 / December 3, 2026
+        months=(['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'] if de else
+                ['January','February','March','April','May','June','July','August','September','October','November','December'])
+        y,m,d_=d[:10].split('-')
+        return f'{int(d_)}. {months[int(m)-1]} {y}' if de else f'{months[int(m)-1]} {int(d_)}, {y}'
     def usd(x):
         # Same money format as Classic.
         v='0' if x==0 else dec(f'{x:.4f}' if x<0.01 else f'{x:.3f}' if x<1 else f'{x:.2f}')
@@ -250,7 +256,7 @@ def panel(r, de, hidden):
         info+=row(tr('Modell bei OpenRouter','Model on OpenRouter'),f'<a href="{url}">{esc(cloud["or_id"])}</a>')
         weights=f'<a href="https://huggingface.co/{esc(cloud["hf"])}">{esc(cloud["hf"])}</a>' if cloud['hf'] else tr('Geschlossenes Modell, Gewichte nicht veröffentlicht','Closed model, weights not published')
         info+=row(tr('Gewichte','Weights'),weights)
-        info+=row(tr('Erschienen','Released'),cloud['created']+' <span class="muted">('+tr('Tag, an dem das Modell bei OpenRouter erschien','date the model was added to OpenRouter')+')</span>')
+        info+=row(tr('Erschienen','Released'),day(cloud['created'])+' <span class="muted">('+tr('Tag, an dem das Modell bei OpenRouter erschien','date the model was added to OpenRouter')+')</span>')
         runtime=tr('Cloud über OpenRouter, ausgeliefert von ','Cloud via OpenRouter, served by ')+esc(r.get('served') or cloud['vendor'])
         reasoning=r.get('rbilled') or r.get('tokens_reasoning')
         think=tr('Voreinstellung des Modells','Model default')+' <span class="muted">('+tr('pi und OpenCode schickten OpenRouter keine Thinking-Einstellung, es galt die Voreinstellung des Modells','pi and OpenCode sent no thinking setting to OpenRouter, so the model default applied')+')</span>'
@@ -268,13 +274,13 @@ def panel(r, de, hidden):
             label=esc(f['path'].split('/')[-1])
             files+=f'<li><a href="https://huggingface.co/{esc(model["repo"])}/blob/main/{esc(f["path"])}">{label}</a> · {dec(round(f["size"]/1e9,1))} GB<code>{f["sha256"]}</code></li>'
         info+=row(tr('Modelldatei','Model file'),esc(model['repo'])+f'<details class="hashes"><summary>GGUF · SHA256</summary><ul class="hash">{files}</ul></details>')
-        info+=row(tr('Erschienen','Released'),model['date'])
+        info+=row(tr('Erschienen','Released'),day(model['date']))
     info+=row(tr('Testsystem','Test system'),runtime)
     info+=row('Harness',esc(harness(r)))
     if cloud:
         info+=row('Thinking',think)
     if r.get('tested'):
-        info+=row(tr('Testdatum','Test date'),esc(r['tested']))
+        info+=row(tr('Testdatum','Test date'),day(r['tested']))
     info+=row(tr('Coding-Zeit','Coding time'),duration(r)+' · '+number(r.get('requests'))+tr(' Anfragen',' requests'))
     notes=[]
     if len(r.get('seconds',[]))>1:
@@ -322,7 +328,7 @@ def panel(r, de, hidden):
     return f'''<div class="run" id="run-{key}" data-h="{r['h']}" data-ok="{int(r['ok'])}" data-sec="{r['sec']}" data-tok="{r['tokens']}" data-price="{price}" data-tps="{tps}" data-s="{esc(search)}"{" hidden" if hidden else ""}>
 {shot}<div class="body"><p class="tags">{tags}</p><h3>{esc(r['name'])}</h3>
 <p class="sub">{sub}</p><div class="kv">{kv}</div>{text}
-<details class="more"><summary>Details</summary>{embed}<dl>{info}</dl></details></div></div>'''
+<details class="more"><summary>Details</summary><dl>{info}</dl>{embed}</details></div></div>'''
 
 
 def gallery(lang, runs):

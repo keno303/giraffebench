@@ -589,3 +589,5 @@ body:not(.comparing) #g.parallel .card:not(:has(>.run:not([hidden])~.run:not([hi
 .top h1 small+.edition,.top .edition+small{margin-left:6px}
 @media(max-width:470px){.top .edition,.top h1 small{font-size:15px;padding:6px 10px;margin-left:6px}}
 @media(max-width:405px){.top .edition,.top h1 small{font-size:14px;padding:5px 8px;margin-left:4px}}
+/* Section tabs on wide screens: the marker sits right under the label, not at the bottom of the tall masthead row (14 Dec 2026). */
+@media(min-width:1051px){.sections a[aria-current]:after{inset:auto 0 calc(50% - 19px)}}
