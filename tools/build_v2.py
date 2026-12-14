@@ -11,6 +11,8 @@ import re
 import shutil
 from pathlib import Path
 
+import version_assets
+
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'v2'
 PROMPT = (OUT / 'prompt.txt').read_text().strip()
@@ -355,7 +357,7 @@ def gallery(lang, runs):
             page+='</div>'
         page+=''.join(panel(r,de,i>0) for i,r in enumerate(group))+'</article>\n'
     page+=classic[classic.index('</div><p class="empty" id="none"'):classic.index('</main>')+7]
-    dialogs=classic[classic.index('<dialog id="em"'):classic.index('<script src="compare.js"')]
+    dialogs=classic[classic.index('<dialog id="em"'):classic.index('<script src="compare.js')]
     page=page.replace('loading="lazy"', 'fetchpriority="high"', 1)
     if len(runs)<=6:
         page=page.replace('loading="lazy"', 'loading="eager"')
@@ -523,7 +525,7 @@ def main():
         for filename,target in [(home,home),(method,method),(duel,duel),('quant-vergleich.html' if de else 'quants.html',home)]:
             p=ROOT/filename
             page=switch(p.read_text(),target,True)
-            if filename==duel and 'src="edition.js"' not in page:
+            if filename==duel and 'src="edition.js' not in page:
                 page=page.replace('</body>','<script src="edition.js"></script></body>')
             if p.read_text()!=page:
                 p.write_text(page)
@@ -531,6 +533,7 @@ def main():
     paths.extend('v2/'+('' if name=='index.html' else name) for pages in PAGES.values() for name in pages[:3])
     entries = ''.join(f'<url><loc>https://giraffebench.net/{path}</loc></url>\n' for path in paths)
     (ROOT/'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+entries+'</urlset>\n')
+    version_assets.main()   # cache busting: ?v=<hash> on CSS and JS references
     print(f'{len(runs)} reviewed, {sum(r["ok"] for r in runs)} working, live duel = {args.live_duel}')
 
 
