@@ -403,7 +403,8 @@ def duel_page(lang, live):
     question=tr('Welche Szene erfüllt die Aufgabe besser?', 'Which scene better meets the brief?')
     hint=tr('Achte auf den Gang, das Stolpern des Kalbs und die Reaktion des Wassers. Schau dir beide Schleifen vollständig an.',
             'Watch the gait, the calf’s stumble and the water. Give both scenes a full loop.')
-    start=f'<main class="wrap quant duel"><h2>{question}</h2><p class="qi">{hint}</p>'
+    # The question itself sits above the two scenes (from the Classic duel UI), so the page title names the duel.
+    start=f'<main class="wrap quant duel"><h2>{tr("Giraffen-Duell","Giraffe duel")}</h2><p class="qi">{hint}</p>'
     if not live:
         return f'''<main class="wrap"><section class="intro"><div><h2>{tr('Giraffen-Duell','Giraffe duel')}</h2>
 <p>{tr('Die Abstimmung für 2.0 ist noch geschlossen. In der Galerie kannst du die Szenen schon vergleichen.', 'Voting for 2.0 is not open yet. You can already compare scenes in the gallery.')}</p>
