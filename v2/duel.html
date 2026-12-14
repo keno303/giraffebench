@@ -15,10 +15,87 @@
 <div class="ttl"><h1><a class="home" href="index.html">GiraffeBench</a> <a class="edition" href="../duel.html" aria-label="GiraffeBench 1.0">1.0</a><small>2.0</small></h1></div>
 <nav class="sections" aria-label="Sections"><a href="index.html">Gallery</a><a href="duel.html" aria-current="page">Duel</a><a href="duel.html#ranking">Ranking</a><a href="methodology.html">Methodology</a></nav><nav class="lang" aria-label="Language"><a hreflang="en" href="duel.html" aria-current="page">EN</a><a hreflang="de" href="duell.html">DE</a></nav>
 </div></header>
-<main class="wrap"><section class="intro"><div><h2>Giraffe duel</h2>
-<p>Voting for 2.0 is not open yet. You can already compare scenes in the gallery.</p>
-<a href="index.html">Compare scenes</a></div></section>
-<section class="durank" id="ranking"><h2>Community ranking</h2>
-<p>New duels will determine the 2.0 ranking. Existing votes still count towards 1.0.</p>
-<a href="../duel.html#ranking">View the 1.0 ranking</a></section></main>
+<main class="wrap quant duel"><h2>Which scene better meets the brief?</h2><p class="qi">Watch the gait, the calf’s stumble and the water. Give both scenes a full loop.</p><div id="du" class="du" data-api="https://giraffen-duell-v2.ct3003.workers.dev" data-key="0x4AAAAAAF_hftynezfjt-xO" data-main="index.html">
+<div class="dustart" id="dus"><button type="button" class="dubtn" id="dugo">Start the duel</button><a class="dujump" href="#ranking">Jump to the ranking ↓</a><p class="small muted">To keep the ranking from being manipulated, Cloudflare Turnstile checks at the start that a human is voting. For this the page loads a script from Cloudflare. Stored are the votes and a hash of the IP address that changes daily, no cookies.</p><div id="duts"></div></div>
+<div id="dua" hidden>
+<p class="duq" id="duq" aria-live="polite">Which scene better meets the brief?</p>
+<div class="duback" id="duback" hidden></div><div class="dupair">
+<div class="duside" data-s="l"><div class="duframe"><iframe title="Left giraffe" allow="fullscreen" loading="eager"></iframe><span class="duload">Loading the giraffe …</span><button type="button" class="duzoom" aria-label="Enlarge" title="Enlarge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button><div class="dubigbar"><span class="dk">Left giraffe</span><button type="button" class="dupick2" aria-pressed="false"><span class="dp">Pick this one</span><span class="dd">Picked</span></button><button type="button" class="dushrink">Shrink</button></div></div>
+<div class="dubar"><button type="button" class="dupick" aria-pressed="false"><span class="dk">Left giraffe</span><span class="dp">Pick this one</span><span class="dd">Picked</span></button><button type="button" class="dufull">Enlarge</button></div><div class="durev" hidden></div></div>
+<div class="duside" data-s="r"><div class="duframe"><iframe title="Right giraffe" allow="fullscreen" loading="eager"></iframe><span class="duload">Loading the giraffe …</span><button type="button" class="duzoom" aria-label="Enlarge" title="Enlarge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button><div class="dubigbar"><span class="dk">Right giraffe</span><button type="button" class="dupick2" aria-pressed="false"><span class="dp">Pick this one</span><span class="dd">Picked</span></button><button type="button" class="dushrink">Shrink</button></div></div>
+<div class="dubar"><button type="button" class="dupick" aria-pressed="false"><span class="dk">Right giraffe</span><span class="dp">Pick this one</span><span class="dd">Picked</span></button><button type="button" class="dufull">Enlarge</button></div><div class="durev" hidden></div></div>
+</div>
+<p class="duact"><span id="duag" class="muted">Pick a giraffe with the button or by clicking into it. You can change your mind until you submit.</span><button type="button" class="dubtn ghost" id="dusk">Skip</button><button type="button" class="dubtn" id="dusend" disabled>Submit</button><button type="button" class="dubtn" id="dunx" hidden>Next duel</button></p>
+</div>
+<p class="note why" id="due" hidden></p>
+</div>
+<section class="durank" id="ranking"><h2 id="rangliste">Community ranking</h2><div class="duby" role="group" aria-label="Ranking view"><button type="button" id="dubr" aria-pressed="true">All runs</button><button type="button" id="dubm" aria-pressed="false">By model</button></div><p class="muted" id="durd" role="status"></p>
+<div class="cw" id="durw" hidden><table id="durt"><thead><tr><th>Rank</th><th>Model</th><th>Points</th><th>Duels</th></tr></thead><tbody></tbody></table></div></section>
+<script>(function(){
+var T={"title": "Giraffe duel", "intro": "Watch the gait, the calf’s stumble and the water. Give both scenes a full loop.", "start": "Start the duel", "privacy": "To keep the ranking from being manipulated, Cloudflare Turnstile checks at the start that a human is voting. For this the page loads a script from Cloudflare. Stored are the votes and a hash of the IP address that changes daily, no cookies.", "q": "Which scene better meets the brief?", "left": "Left giraffe", "right": "Right giraffe", "skip": "Skip", "next": "Next duel", "you": "Your pick", "agree": "{p}% voted the same way in this duel.", "first": "You are among the first in this duel.", "card": "Open the card", "live": "Run the giraffe", "usd": "${v}", "rank_t": "Community ranking", "rank_d": "Points from {v} duels on the Elo scale, computed from all votes at once (Bradley-Terry model). Every run with at least {n} duels is listed. Runs with fewer than {p} duels are provisional: they come up in the duel more often, and instead of one rank the table shows the range they will probably end up in.", "rank_empty": "Not enough votes for a ranking yet.", "err": "The duel is not reachable right now. Please try again later.", "limit": "You have compared enough giraffes for today. Come back tomorrow.", "c_rank": "Rank", "c_model": "Model", "c_pts": "Points", "c_n": "Duels", "hint": "Pick a giraffe with the button or by clicking into it. You can change your mind until you submit.", "pick": "Pick this one", "picked": "Picked", "send": "Submit", "loading": "Loading the giraffe …", "done": "Revealed:", "big": "Enlarge", "shrink": "Shrink", "released": "released {d}", "months": "January February March April May June July August September October November December", "desc": "Giraffe duel: vote which of two AI-coded 3D giraffes is better. The votes make the GiraffeBench ranking of LLMs.", "prov": "provisional", "rank_id": "ranking", "jump": "Jump to the ranking ↓", "rank_alt": "rangliste", "by_l": "Ranking view", "by_run": "All runs", "by_model": "By model", "runs1": "1 run", "runs": "{n} runs", "rank_dm": "Here every model appears once. The votes of all its runs – pi and OpenCode, every quantisation, cloud and local – are pooled and the points are computed again. Duels between two runs of the same model do not count, and neither do runs with 1- or 2-bit quantisation: they are extreme tests and appear only in the list of all runs. A model is rated across all variants we tested, so weak quantisations or a harness it fails with pull it down. Based on {v} duels; every model with at least {n} duels is listed, below {p} duels it is provisional.", "num": function(s){return s}},root=document.getElementById('du'),loc=/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+var API=loc?'http://localhost:8788':root.dataset.api,KEY=loc?'1x00000000000000000000AA':root.dataset.key,/* on localhost: Cloudflare's always-pass test key */MAIN=root.dataset.main,QUANT=MAIN;
+var session=null,pair=null,choice=null,busy=false,revealed=false,$=function(i){return document.getElementById(i)},sides=[].slice.call(root.querySelectorAll('.duside'));
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function day(d){var m=T.months.split(' '),y=d.slice(0,4),mo=m[+d.slice(5,7)-1],dd=+d.slice(8,10);return MAIN==='de.html'?dd+'. '+mo+' '+y:mo+' '+dd+', '+y}
+function dur(s){return s<120?s+' s':s<5400?Math.round(s/60)+' min':T.num((s/3600).toFixed(1))+' h'}
+function usd(x){var v=T.num(x<0.01?x.toFixed(4):x<1?x.toFixed(3):x.toFixed(2));return T.usd.replace('{v}',v)}
+function fail(k){$('due').textContent=T[k]||T.err;$('due').hidden=false;$('dua').hidden=true;$('dus').hidden=true}
+function post(p,b){return fetch(API+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(function(r){return r.json().then(function(j){if(!r.ok)throw j.error||'err';return j})})}
+function mark(c){if(revealed)return;choice=c;sides.forEach(function(s){var on=s.dataset.s===c;s.classList.toggle('mine',on);[].forEach.call(s.querySelectorAll('.dupick,.dupick2'),function(b){b.setAttribute('aria-pressed',on)})});$('dusend').disabled=!c}
+// a click into a giraffe picks it: the Worker adds a one-line listener to each served page that reports clicks here
+window.addEventListener('blur',function(){setTimeout(function(){var a=document.activeElement;if(!pair||busy)return;sides.forEach(function(s){if(a===s.querySelector('iframe'))mark(s.dataset.s)})},0)});
+window.addEventListener('message',function(e){if(e.data!=='duel-tap'||!pair||busy)return;sides.forEach(function(s){if(e.source===s.querySelector('iframe').contentWindow)mark(s.dataset.s)})});
+function big(s,on){sides.forEach(function(x){x.classList.toggle('big',on&&x===s)});$('duback').hidden=!on;document.documentElement.classList.toggle('dulock',on);if(!on&&s)s.querySelector('.dufull').focus()}
+$('duback').addEventListener('click',function(){big(null,false)});document.addEventListener('keydown',function(e){if(e.key==='Escape')big(null,false)});
+function show(p){pair=p;busy=false;revealed=false;big(null,false);mark(null);$('duq').textContent=T.q;$('duag').textContent=T.hint;$('dunx').hidden=true;$('dusk').hidden=false;$('dusend').hidden=false;
+ sides.forEach(function(s){var f=s.querySelector('iframe'),l=s.querySelector('.duload');s.classList.add('wait');l.hidden=false;
+  f.onload=function(){s.classList.remove('wait');l.hidden=true};f.src=API+'/f/'+p[s.dataset.s]+'/index.html?v=3';
+  s.querySelector('.dupick').disabled=false;s.querySelector('.dupick2').disabled=false;var v=s.querySelector('.durev');v.hidden=true;v.innerHTML=''})}
+function revealSide(s,d){var x=d[s.dataset.s],v=s.querySelector('.durev'),mine=s.dataset.s===d.choice;
+ var meta=[x.h==='pi'?'pi':'OpenCode',dur(x.sec)];if(x.date)meta.unshift(T.released.replace('{d}',day(x.date)));if(x.cloud&&x.cost!=null)meta.push(usd(x.cost));
+ var card=x.folder?MAIN+'#run-'+encodeURIComponent(x.folder):MAIN+'#m-'+encodeURIComponent(x.stem);
+ v.innerHTML=(mine?'<span class="tag lo">'+esc(T.you)+'</span>':'')+'<b>'+esc(x.name)+'</b><small>'+esc(meta.join(' · '))+'</small>'+
+  '<small><a href="'+card+'">'+esc(T.card)+'</a> · <a href="g/'+encodeURIComponent(x.folder)+'/index.html" target="_blank" rel="noopener">'+esc(T.live)+'</a></small>';
+ v.hidden=false;s.querySelector('.dupick').disabled=true;s.querySelector('.dupick2').disabled=true}
+function send(){if(busy||!pair||!choice)return;busy=true;$('dusend').disabled=true;
+ post('/vote',{session:session,ticket:pair,choice:choice}).then(function(d){
+  revealed=true;big(null,false);sides.forEach(function(s){revealSide(s,d)});
+  $('duq').textContent=T.done;$('duag').textContent=d.agree==null?T.first:T.agree.replace('{p}',d.agree);
+  $('dusk').hidden=true;$('dusend').hidden=true;var n=$('dunx');n.hidden=false;n.onclick=function(){show(d.next);var t=root.querySelector('.dupair').getBoundingClientRect().top;if(t<0)window.scrollBy({top:t-16,behavior:'smooth'})};n.focus({preventScroll:true});ranking()
+ }).catch(function(e){if(e==='session'){start();return}if(e==='early'){busy=false;$('dusend').disabled=false;return}fail(e==='limit'?'limit':'err')})}
+function skip(){if(busy)return;busy=true;post('/pair',{session:session}).then(function(d){show(d.pair)}).catch(function(){fail('err')})}
+function begin(tok){post('/session',{token:tok}).then(function(d){session=d.session;$('dus').hidden=true;$('dua').hidden=false;show(d.pair)}).catch(function(){fail('err')})}
+function start(){$('dugo').disabled=true;
+ function render(){turnstile.render('#duts',{sitekey:KEY,callback:begin,'error-callback':function(){fail('err')}})}
+ if(window.turnstile){render();return}
+ var s=document.createElement('script');s.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';s.onload=render;s.onerror=function(){fail('err')};document.head.appendChild(s)}
+$('dugo').addEventListener('click',start);$('dusk').addEventListener('click',skip);$('dusend').addEventListener('click',send);
+sides.forEach(function(s){[].forEach.call(s.querySelectorAll('.dupick,.dupick2'),function(b){b.addEventListener('click',function(){if(!busy)mark(s.dataset.s)})});
+ [].forEach.call(s.querySelectorAll('.dufull,.duzoom'),function(b){b.addEventListener('click',function(){big(s,true);s.querySelector('.dushrink').focus()})});s.querySelector('.dushrink').addEventListener('click',function(){big(s,false)})});
+
+/* two views: every run, or every model once with the votes of all its runs pooled (?by=model) */
+var BY='run';function by(v){BY=v;$('dubr').setAttribute('aria-pressed',v==='run');$('dubm').setAttribute('aria-pressed',v==='model');ranking()}
+$('dubr').onclick=function(){by('run')};$('dubm').onclick=function(){by('model')};
+/* counts with the page's thousands separator (34.397 / 34,397); points stay plain like Elo numbers */
+function num(v){return Number(v).toLocaleString(document.documentElement.lang==='de'?'de-DE':'en-US')}
+var rankingRequest=0;
+function ranking(){var M=BY==='model', request=++rankingRequest, german=document.documentElement.lang==='de';
+ $('durd').textContent=german?'Rangliste wird geladen …':'Loading ranking…';
+ $('durw').hidden=true;
+ fetch(API+'/ranking'+(M?'?by=model':'')).then(function(r){return r.json()}).then(function(d){if(request!==rankingRequest)return;
+ $('durd').textContent=(d.rows.length?(M?T.rank_dm:T.rank_d):T.rank_empty).replace('{n}',d.min).replace('{v}',num(d.votes)).replace('{p}',d.prov||50);
+ $('durt').tBodies[0].innerHTML=d.rows.map(function(x,i){/* provisional runs (few duels) show the range of ranks they will probably end up in */
+  var rk=x.prov?(x.best===x.worst?x.best:x.best+'–'+x.worst):(x.rank||i+1);
+  return '<tr'+(x.prov?' class="prov"':'')+'><td>'+rk+'</td><td><a href="'+(x.folder?MAIN+'#run-'+encodeURIComponent(x.folder):MAIN+'#m-'+encodeURIComponent(x.stem))+'">'+esc(x.name)+'</a>'+(x.open?' <span class="tag ow otag" title="Open Weights">Open</span>':'')+' <span class="muted">· '+(M?(x.runs===1?T.runs1:T.runs.replace('{n}',x.runs)):(x.h==='pi'?'pi':'OpenCode'))+'</span>'+(x.prov?' <span class="ptag">'+T.prov+'</span>':'')+'</td><td>'+x.elo+'</td><td>'+num(x.n)+'</td></tr>'}).join('');
+ $('durw').hidden=!d.rows.length;jump()}).catch(function(){
+ if(request!==rankingRequest)return;
+ $('durd').textContent=german?'Rangliste konnte nicht geladen werden. ':'Could not load the ranking. ';
+ var retry=document.createElement('button');retry.type='button';retry.className='retry';
+ retry.textContent=german?'Erneut versuchen':'Try again';retry.onclick=ranking;$('durd').append(retry);
+ })}
+/* a link from the main page (#rangliste / #ranking): the browser jumps before the table is filled, so jump once more when it is */
+var jumped=false;function jump(){var h=location.hash.slice(1),el=h&&document.getElementById(h),sec=el&&el.closest('.durank');if(jumped||!sec)return;jumped=true;sec.scrollIntoView()}
+ranking();
+})()</script>
+</main>
 <footer class="wrap"><p class="flinks"><a href="https://www.youtube.com/ct3003">c't 3003 on YouTube</a><a href="https://www.heise.de/">heise.de</a></p><p class="flegal"><a href="https://www.heise.de/impressum.html">Imprint</a><a href="https://www.heise.de/Datenschutzerklaerung-der-Heise-Medien-GmbH-Co-KG-4860.html">Privacy</a><span>Responsible for content under § 18(2) MStV: Jan-Keno Janssen, c't 3003, address as in the imprint</span></p></footer></body></html>
