@@ -12,29 +12,31 @@
 <header class="wrap">
 <div class="top">
 <a class="logo" href="index.html" title="c't 3003 · GiraffeBench home"><picture><source srcset="logo-dark.png" media="(prefers-color-scheme: dark)"><img src="logo-light.png" alt="c't 3003 · GiraffeBench home" width="184" height="192"></picture></a>
-<div class="ttl"><p class="kicker">c't 3003</p><h1><a class="home" href="index.html">GiraffeBench 1.0</a></h1></div>
+<div class="ttl"><h1><a class="home" href="index.html">GiraffeBench <small>1.0</small></a></h1></div>
+<nav class="sections" aria-label="Sections"><a href="index.html" aria-current="page">Gallery</a><a href="duel.html">Duel</a><a href="duel.html#ranking">Ranking</a><a href="quants.html">Quant comparison</a><a href="methodology.html">Methodology</a></nav>
 <nav class="lang" aria-label="Language"><a href="index.html" hreflang="en" lang="en" aria-current="page">EN</a><a href="de.html" hreflang="de" lang="de">DE</a></nav>
 <script>[].forEach.call(document.querySelectorAll('.lang a'),function(a){a.addEventListener('click',function(){try{localStorage.setItem('lang',a.hreflang)}catch(e){}})})</script>
 </div>
-<p class="lead">What this is for: showing the quality of local and cloud LLMs in a way you can see.</p>
-<div class="hero">
-<p class="prompt"><span>The prompt</span><q lang="en">Build a realistic, walking giraffe in Three.js. It must run by opening index.html directly, with no server or build step. Aim for 2 hours; you'll be stopped at 3.</q></p>
-</div></header>
-<div class="wrap"><nav class="tiles" aria-label="More pages"><div class="tile tdu"><a class="tpics n2" href="duel.html" tabindex="-1" aria-hidden="true"><img src="bilder/anthropic--claude-fable-5.2-oc.jpg" alt="" loading="lazy" width="800" height="413"><img src="bilder/ornith-1.5-35b-a3b-pi.jpg" alt="" loading="lazy" width="800" height="413"></a><span class="ttxt"><b><a href="duel.html">Giraffe duel and ranking</a></b><span>You compare two giraffes at a time, and your votes make the ranking.</span><span class="ttop" id="ttop" hidden><span class="ttl">Currently in the lead:</span><ol></ol></span><span class="tacts"><a class="tcta" href="duel.html">Vote →</a><a class="tcta" href="duel.html#ranking">See the ranking →</a></span></span></div><script>(function(){var b=document.getElementById("ttop");fetch("https://giraffen-duell.ct3003.workers.dev/ranking").then(function(r){return r.json()}).then(function(d){var t=d.rows.filter(function(x){return!x.prov}).slice(0,3);if(t.length<3)return;function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}b.querySelector("ol").innerHTML=t.map(function(x){return"<li><a href=\""+(x.stem?"#m-"+encodeURIComponent(x.stem):"quants.html")+"\">"+esc(x.name)+"</a> <span>"+(x.h==="pi"?"pi":"OpenCode")+"</span></li>"}).join("");b.hidden=false}).catch(function(){})})()</script><a class="tile" href="quants.html"><span class="tpics n3"><img src="bilder/qwen3.8-27b--llama-cpp-pi.jpg" alt="" loading="lazy" width="800" height="413"><img src="bilder/qwen3.8-27b-ud-iq2xs-pi.jpg" alt="" loading="lazy" width="800" height="413"><img src="bilder/qwen3.8-27b-ud-q2kxl-pi.jpg" alt="" loading="lazy" width="800" height="413"></span><span class="ttxt"><b>Qwen3.8-27B: quants compared</b><span>The same model in 19 variants, from full precision to under 2 bits per weight. When does the giraffe suffer?</span><span class="tcta">Open the quant comparison →</span></span></a></nav></div>
-<div class="wrap allh"><h2>Search all runs</h2></div>
+<section class="intro">
+<div><h2>Giraffe gallery</h2><p>One prompt for 163 language models. Which one builds the most convincing walking giraffe in Three.js?</p></div>
+<details><summary><code>&gt;_</code> View prompt</summary><p class="prompt"><q lang="en">Build a realistic, walking giraffe in Three.js. It must run by opening index.html directly, with no server or build step. Aim for 2 hours; you'll be stopped at 3.</q></p></details>
+</section></header>
 <div class="bar"><div class="wrap" role="search">
 <div class="qwrap"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" id="q" placeholder="Search: model, quantization, note …" aria-label="Search"></div>
 <select id="fok" aria-label="Result"><option value="">All results</option><option value="1">Giraffe works</option><option value="0">Doesn't work</option></select>
 <select id="fhw" aria-label="Hardware"><option value="">Any hardware</option><option value="local">Local only</option><option value="cloud">Cloud only</option><option value="8">Fits in 8 GB</option><option value="12">Fits in 12 GB</option><option value="16">Fits in 16 GB</option><option value="24">Fits in 24 GB</option><option value="32">Fits in 32 GB</option><option value="64">Fits in 64 GB</option><option value="128">Fits in 128 GB</option><option value="256">Fits in 256 GB</option></select>
 <select id="s" aria-label="Sort"><option value="date:-1">Newest models first</option><option value="date:1">Oldest models first</option><option value="p:1">Smallest models first</option><option value="p:-1">Largest models first</option><option value="mem:1">Least memory first</option><option value="tps:-1">Fastest first</option><option value="price:1">Cheapest first</option><option value="sec:1">Shortest coding time first</option><option value="tok:1">Fewest tokens first</option></select>
-<button type="button" id="mb" class="mb" aria-expanded="false" aria-controls="mf">More filters</button>
-<div class="bfoot"><button type="button" id="dall" class="dall" aria-pressed="false" data-open="Expand all details" data-close="Collapse all details">Expand all details</button><span class="count" id="n" aria-live="polite"></span></div>
+<button type="button" id="mb" class="mb" aria-expanded="false" aria-controls="mf">Filters</button>
+<div class="bfoot"><button id="reset" hidden>Reset</button><button type="button" id="dall" class="dall" aria-pressed="false" data-open="Expand all details" data-close="Collapse all details">Expand all details</button><span class="count" id="n" aria-live="polite"></span></div>
 <div class="mf" id="mf" hidden>
 <select id="fh" aria-label="Harness"><option value="">pi and OpenCode</option><option value="pi">pi only</option><option value="oc">OpenCode only</option></select>
 <select id="fa" aria-label="Architecture"><option value="">Dense and MoE</option><option value="Dense">Dense only</option><option value="MoE">MoE only</option></select>
 <select id="fo" aria-label="OpenRouter"><option value="">With and without price</option><option value="1">On OpenRouter</option><option value="0">Not on OpenRouter</option></select>
 <select id="ft" aria-label="Thinking"><option value="">Any thinking</option><option value="1">Thinking setting sent</option><option value="0">Model default</option></select>
 </div></div></div>
+<aside id="selection" hidden>
+<span id="selected" aria-live="polite"></span>
+<button id="compare"></button><button id="clearSelection">Clear</button></aside>
 <main class="wrap"><div class="grid" id="g">
 <article class="card" data-nosnippet id="m-openai--gpt-6.3-astra" data-date="2026-12-11" data-p="" data-act="" data-mem="" data-arch="" data-cloud="1"><div class="tabs" role="group"><button type="button" data-i="0" aria-pressed="true"><i class="dot ok"></i>pi</button><button type="button" data-i="1" aria-pressed="false"><i class="dot ok"></i>OpenCode</button></div>
 <div class="run" data-h="pi" data-ok="1" data-or="1" data-sent="0" data-sec="2539" data-tok="7291594" data-price="5.72221720" data-tps="17.337" data-s="openai--gpt-6.3-astra gpt-6.3 astra openai openai/gpt-6.3-astra  pi 1.9.0 cloud openrouter openai closed output limit per response: 65,536 tokens instead of the usual 32,768.">
@@ -4700,11 +4702,13 @@
 <div><dt>Tokens</dt><dd>21,419 <span class="muted">(4,695 new input, 15,488 cached, 1,236 output)</span></dd></div>
 <div class="wide"><dt>OpenRouter cost (real, via API)</dt><dd>$0.695 <span class="muted">(list price per million tokens: $30.00 input, $30.00 cached, $60.00 output)</span></dd></div></dl></details></div></div></article>
 </div><p class="empty" id="none" hidden>No runs match this selection.</p></main>
+<div class="wrap"><nav class="tiles" aria-label="More pages"><div class="tile tdu"><a class="tpics n2" href="duel.html" tabindex="-1" aria-hidden="true"><img src="bilder/anthropic--claude-fable-5.2-oc.jpg" alt="" loading="lazy" width="800" height="413"><img src="bilder/ornith-1.5-35b-a3b-pi.jpg" alt="" loading="lazy" width="800" height="413"></a><span class="ttxt"><b><a href="duel.html">Giraffe duel and ranking</a></b><span>You compare two giraffes at a time, and your votes make the ranking.</span><span class="ttop" id="ttop" hidden><span class="ttl">Currently in the lead:</span><ol></ol></span><span class="tacts"><a class="tcta" href="duel.html">Vote →</a><a class="tcta" href="duel.html#ranking">See the ranking →</a></span></span></div><script>(function(){var b=document.getElementById("ttop");fetch("https://giraffen-duell.ct3003.workers.dev/ranking").then(function(r){return r.json()}).then(function(d){var t=d.rows.filter(function(x){return!x.prov}).slice(0,3);if(t.length<3)return;function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}b.querySelector("ol").innerHTML=t.map(function(x){return"<li><a href=\""+(x.stem?"#m-"+encodeURIComponent(x.stem):"quants.html")+"\">"+esc(x.name)+"</a> <span>"+(x.h==="pi"?"pi":"OpenCode")+"</span></li>"}).join("");b.hidden=false}).catch(function(){})})()</script><a class="tile" href="quants.html"><span class="tpics n3"><img src="bilder/qwen3.8-27b--llama-cpp-pi.jpg" alt="" loading="lazy" width="800" height="413"><img src="bilder/qwen3.8-27b-ud-iq2xs-pi.jpg" alt="" loading="lazy" width="800" height="413"><img src="bilder/qwen3.8-27b-ud-q2kxl-pi.jpg" alt="" loading="lazy" width="800" height="413"></span><span class="ttxt"><b>Qwen3.8-27B: quants compared</b><span>The same model in 19 variants, from full precision to under 2 bits per weight. When does the giraffe suffer?</span><span class="tcta">Open the quant comparison →</span></span></a></nav></div>
 <footer class="wrap"><p>The giraffes are exactly as the models wrote them; some load Three.js from a CDN. They are rated by visitors in the giraffe duel.</p><p><a class="mlink" href="methodology.html">How we measured: methodology →</a></p><p class="flinks"><a href="https://www.youtube.com/ct3003">c't 3003 on YouTube</a><a href="https://www.heise.de/">heise.de</a></p><p class="flegal"><a href="https://www.heise.de/impressum.html">Imprint</a><a href="https://www.heise.de/Datenschutzerklaerung-der-Heise-Medien-GmbH-Co-KG-4860.html">Privacy</a><span>Responsible for content under § 18(2) MStV: Jan-Keno Janssen, c't 3003, address as in the imprint</span></p></footer>
 <dialog id="em" class="emd" aria-labelledby="emt"><div class="emh"><h2 id="emt">Embed this giraffe</h2><button id="emc" type="button">Close</button></div>
 <p class="eml">Copy the code into an article. The embedded page first shows only the still from giraffebench.net and loads the giraffe after a click. Only then may third-party content come in (mostly Three.js from a CDN); the embedded page names it beforehand.</p><p class="emn" id="emn"></p><div class="emp"><iframe id="emf" title="Preview"></iframe></div>
 <label class="emk" for="emx">Embed code</label><textarea id="emx" readonly rows="4" spellcheck="false"></textarea><button id="emy" type="button" class="emy">Copy code</button></dialog>
 <dialog id="v" aria-label="Giraffe"><div class="dbar"><strong id="vt"></strong><a id="vo" target="_blank" rel="noopener">Open in new tab</a><button id="vc" type="button">Close</button></div><iframe id="vf" title="Running giraffe" allow="fullscreen"></iframe></dialog>
+<script src="compare.js"></script>
 <script>
 (function(){
 var COUNT=[["model", "models"], ["run", "runs"], ["working giraffe", "working giraffes"]], CARDKEYS={date:1,p:1,mem:1};
@@ -4717,18 +4721,25 @@ g.addEventListener('click',function(e){var b=e.target.closest('.tabs button');if
 g.addEventListener('toggle',function(e){var d=e.target;if(!d.classList||!d.classList.contains('more'))return;[].forEach.call(d.closest('.card').querySelectorAll('details.more'),function(x){if(x.open!==d.open)x.open=d.open})},true);
 function num(v){return v===''||v===undefined?null:parseFloat(v)}
 function val(c,k){if(CARDKEYS[k])return k==='date'?c.dataset.date:num(c.dataset[k]);return num(c._runs[c._cur].dataset[k])}
+var dall=$('dall');
 function run(){
+  $('reset').hidden=![q,fok,fhw,fh,fa,fo,ft].some(el=>el.value)&&s.value==='date:-1';
+  const extra=[fh,fa,fo,ft].filter(el=>el.value).length;
+  mb.textContent=mb.textContent.split(' (')[0]+(extra?' ('+extra+')':'');
+
   var words=q.value.toLowerCase().split(/\s+/).filter(Boolean),k=s.value.split(':'),key=k[0],dir=+k[1],cs=0,rs=0,ok=0,hw=fhw.value;
   cards.forEach(function(c){
     var d=c.dataset,cardHit=(!fa.value||d.arch===fa.value)&&(!hw||(hw==='cloud'?d.cloud==='1':hw==='local'?d.cloud==='0':(d.mem!==''&&+d.mem<=+hw)));
     var m=cardHit?c._runs.map(function(r,i){var x=r.dataset;return (!fok.value||x.ok===fok.value)&&(!fh.value||x.h===fh.value)&&(!fo.value||x.or===fo.value)&&(!ft.value||x.sent===ft.value)&&words.every(function(w){return x.s.indexOf(w)>-1})?i:-1}).filter(function(i){return i>-1}):[];
     c.hidden=!m.length;if(!m.length)return;
+    c._btn.forEach((b,i)=>b.disabled=!m.includes(i));
     var pick=m.indexOf(c._pick)>-1?c._pick:m.slice().sort(function(a,b){var A=c._runs[a].dataset,B=c._runs[b].dataset;return (B.score-A.score)||(B.ok-A.ok)||(a-b)})[0];
     show(c,pick);cs++;rs+=m.length;m.forEach(function(i){if(c._runs[i].dataset.ok==='1')ok++});
   });
   cards.slice().sort(function(a,b){var x=val(a,key),y=val(b,key);
     if(x===null&&y===null)return 0;if(x===null)return 1;if(y===null)return -1;
     return (x<y?-1:x>y?1:0)*dir||(val(b,'score')-val(a,'score'))}).forEach(function(c){g.appendChild(c)});
+  dsync();
   n.textContent=[cs,rs,ok].map(function(v,i){return v+' '+COUNT[i][v===1?0:1]}).join(', ');none.hidden=cs>0;
   try{var p=new URLSearchParams();if(q.value)p.set('q',q.value);[['ok',fok],['hw',fhw],['h',fh],['a',fa],['or',fo],['t',ft]].forEach(function(e){if(e[1].value)p.set(e[0],e[1].value)});if(s.value!=='date:-1')p.set('s',s.value);history.replaceState(null,'',p.toString()?'#'+p:location.pathname)}catch(e){}
 }
@@ -4736,12 +4747,12 @@ function more(open){mf.hidden=!open;mb.setAttribute('aria-expanded',open)}
 mb.addEventListener('click',function(){more(mf.hidden)});
 var H0='';try{H0=decodeURIComponent(location.hash.slice(1))}catch(e){}
  try{var p=new URLSearchParams(location.hash.slice(1));q.value=p.get('q')||'';fok.value=p.get('ok')||'';fhw.value=p.get('hw')||'';fh.value=p.get('h')||'';fa.value=p.get('a')||'';fo.value=p.get('or')||'';ft.value=p.get('t')||'';if(p.get('s'))s.value=p.get('s');if(!s.value)s.value='date:-1';if(fh.value||fa.value||fo.value||ft.value)more(true)}catch(e){}
-[q,fok,fhw,fh,fa,fo,ft,s].forEach(function(el){el.addEventListener('input',run);el.addEventListener('change',run)});run();
+[q,fok,fhw,fh,fa,fo,ft,s].forEach(function(el){el.addEventListener(el===q?'input':'change',run)});run();
  // details: the cards of one row open and close together, so no card shows empty space next to an opened one
  g.addEventListener('toggle',function(e){var d=e.target;if(!d.classList||!d.classList.contains('more'))return;var c=d.closest('.card');if(!c||c.hidden)return;var top=c.offsetTop;
   [].forEach.call(g.querySelectorAll('.card'),function(k){if(k.hidden||k.offsetTop!==top)return;[].forEach.call(k.querySelectorAll('details.more'),function(x){if(x.open!==d.open)x.open=d.open})})},true);
  // one switch for the details of every card: opens all, or closes all once everything is open
- var dall=$('dall');function dsync(){var ds=g.querySelectorAll('.card:not([hidden]) details.more'),all=ds.length&&[].every.call(ds,function(x){return x.open});dall.textContent=all?dall.dataset.close:dall.dataset.open;dall.setAttribute('aria-pressed',all)}
+ function dsync(){var ds=g.querySelectorAll('.card:not([hidden]) details.more'),all=ds.length&&[].every.call(ds,function(x){return x.open});dall.textContent=all?dall.dataset.close:dall.dataset.open;dall.setAttribute('aria-pressed',all)}
  dall.addEventListener('click',function(){var ds=g.querySelectorAll('details.more'),open=dall.getAttribute('aria-pressed')!=='true';[].forEach.call(ds,function(x){x.open=open});dsync()});
  // open details start at the same height in every card of a row (the notes above them differ in length); closed ones sit at the card bottom again
  function dalign(){var ds=[].filter.call(g.querySelectorAll('.card:not([hidden]) .run:not([hidden]) details.more'),function(d){return d.offsetParent});
@@ -4769,6 +4780,11 @@ function jump(pt){var c=$(pt.dataset.id);if(!c)return;var i=pt.dataset.i;if(i!==
   pt.addEventListener('mouseleave',function(){tipOf(pt).hidden=true});pt.addEventListener('blur',function(){tipOf(pt).hidden=true});
   pt.addEventListener('click',function(){jump(pt)});pt.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();jump(pt)}})});
 [].forEach.call(document.querySelectorAll('.step'),function(a){a.addEventListener('click',function(e){e.preventDefault();if(a.dataset.hw){q.value='';[fok,fh,fa,fo,ft].forEach(function(f){f.value=''});fhw.value=a.dataset.hw;s.value='score:-1';run();g.scrollIntoView({behavior:'smooth',block:'start'})}else jump(a)})});
+$('reset').onclick=function(){
+  q.value='';[fok,fhw,fh,fa,fo,ft,s].forEach(el=>el.selectedIndex=0);
+  more(false);run();q.focus();
+};
+setupComparison({cards,show,run,dalign,dsync});
 // viewer
 var d=$('v'),f=$('vf'),t=$('vt'),o=$('vo');
 g.addEventListener('click',function(e){var a=e.target.closest('.shot');if(!a||e.metaKey||e.ctrlKey||e.shiftKey||!d.showModal)return;e.preventDefault();t.textContent=a.dataset.title;o.href=a.getAttribute('href');f.src=a.getAttribute('href');d.showModal()});
