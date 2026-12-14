@@ -333,9 +333,10 @@ def panel(r, de, hidden):
 
 def gallery(lang, runs):
     de=lang=='de'
-    title='2.0-Prompt (komplexer)' if de else '2.0 prompt (more complex)'
-    intro=('Welches LLM programmiert die überzeugendste Giraffe in Three.js?' if de else
-           'Which LLM builds the most convincing giraffe in Three.js?')
+    # .gw keeps the last word and the pixel giraffe together on narrow screens
+    title='2.0-Prompt <span class="gw">(komplexer)</span>' if de else '2.0 prompt <span class="gw">(more complex)</span>'
+    intro=('Welches LLM programmiert die überzeugendste Giraffe in Three.js? (Jetzt mit Kalb am Wasserloch!)' if de else
+           'Which LLM builds the most convincing giraffe in Three.js? (Now with a calf at the waterhole!)')
     show= 'Prompt ansehen' if de else 'View prompt'
     page=f'''<div class="wrap"><section class="intro"><div><h2>{title}</h2><p>{intro}</p></div>
 <details><summary><code aria-hidden="true">&gt;_</code> {show}</summary><div class="prompt">{prompt(de)}</div></details></section></div>'''

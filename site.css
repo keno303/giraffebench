@@ -591,3 +591,7 @@ body:not(.comparing) #g.parallel .card:not(:has(>.run:not([hidden])~.run:not([hi
 @media(max-width:405px){.top .edition,.top h1 small{font-size:14px;padding:5px 8px;margin-left:4px}}
 /* Section tabs on wide screens: the marker sits right under the label, not at the bottom of the tall masthead row (14 Dec 2026). */
 @media(min-width:1051px){.sections a[aria-current]:after{inset:auto 0 calc(50% - 19px)}}
+/* The pixel giraffe stays with the last word of the gallery heading instead of wrapping alone (14 Dec 2026). */
+.intro h2:has(.gw):after{content:none}
+.intro h2 .gw{white-space:nowrap}
+.intro h2 .gw:after{content:"";display:inline-block;width:1.16em;height:1.16em;margin-left:.28em;vertical-align:-.1em;background:url(giraffe.svg) center/contain no-repeat}
