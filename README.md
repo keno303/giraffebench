@@ -1,11 +1,14 @@
-# GiraffeBench 1.0
+# GiraffeBench
 
-355 runs of a benchmark of language models with the harnesses pi and OpenCode, 268 of them with a working Three.js giraffe.
-The files under `g/` are exactly as the models wrote them. The overview is `index.html` (English) and `de.html` (German),
-the methodology `methodology.html` and `methodik.html`, the Qwen3.8-27B quant comparison `quants.html` and `quant-vergleich.html`.
+**[Übergabe für Wartung und Veröffentlichung](HANDOFF.md)** · [Neue 2.0-Läufe importieren](tools/WATERHOLE.md)
 
-## GiraffeBench Astra
+Bilingual static gallery for comparing Three.js scenes produced by language models using pi and OpenCode. Open the HTML files directly or serve the project root.
 
-Independent redesign of [GiraffeBench](https://github.com/keno303/giraffebench). Open `de.html` or `index.html` directly. Select two or three models across searches and choose Compare. Swipe horizontally on small screens. The original duel and ranking still use the production service.
+| Edition | Deutsch | English |
+| --- | --- | --- |
+| 1.0 · Walking giraffe | [Galerie](de.html) | [Gallery](index.html) |
+| 2.0 · Mother and calf | [Galerie](v2/de.html) | [Gallery](v2/index.html) |
 
-![Gallery preview](preview.jpg)
+Run `python3 tools/check_site.py` from the repository root for offline checks. The original 1.0 ranking and the separate 2.0 voting pool must stay independent.
+
+Based on [GiraffeBench](https://github.com/keno303/giraffebench).

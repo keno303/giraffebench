@@ -37,22 +37,32 @@ a{color:inherit}
 <script>
 (function(){
 var P=new URLSearchParams(location.search),run=P.get('run')||'',de=P.get('lang')==='de';
-var T=de?{play:'Giraffe laufen lassen',ext:'Beim Start lädt die Seite zusätzlich Inhalte von {h}.',none:'Beim Start lädt die Seite nur Dateien von giraffebench.net.',
+var T=de?{play:'Giraffe laufen lassen',ext:'Beim Start lädt die Seite zusätzlich Inhalte von {h}.',none:'Beim Start lädt die Seite nur Dateien von dieser Website.',
   miss:'Diesen Lauf gibt es nicht auf GiraffeBench.',still:'Standbild der Giraffe von ',frame:'Giraffe von ',card:'Zur Karte auf GiraffeBench'}
- :{play:'Let the giraffe walk',ext:'Starting it also loads content from {h}.',none:'Starting it loads only files from giraffebench.net.',
+ :{play:'Let the giraffe walk',ext:'Starting it also loads content from {h}.',none:'Starting it loads only files from this site.',
   miss:'This run does not exist on GiraffeBench.',still:'Still of the giraffe by ',frame:'Giraffe by ',card:'Open the card on GiraffeBench'};
 document.documentElement.lang=de?'de':'en';
 var st=document.getElementById('st');
 function el(n,a){var x=document.createElement(n);for(var k in a)x.setAttribute(k,a[k]);return x}
 if(matchMedia('(prefers-color-scheme:dark)').matches)document.querySelector('.src img').src='logo-dark.png';
-fetch('embed.json').then(function(r){return r.json()}).then(function(D){
-  var r=D[run];
+function loadCatalog(){
+  if(location.protocol!=='file:')return fetch('embed.json').then(r=>r.json());
+  return new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src='embed-local.js';
+    script.onload=()=>resolve(window.embedCatalog);
+    script.onerror=reject;
+    document.head.appendChild(script);
+  });
+}
+loadCatalog().then(function(D){
+  var r=Object.hasOwn(D,run)?D[run]:null;
   if(!r){st.innerHTML='';var m=el('p',{class:'miss'});m.textContent=T.miss;st.appendChild(m);return}
   var name=de?r.de.n:r.en.n;
   document.title=name+' · GiraffeBench';
   document.getElementById('nm').textContent=name;
   document.getElementById('mt').textContent=de?r.de.m:r.en.m;
-  var src=document.getElementById('src');src.href='https://giraffebench.net/'+(r.s?(de?'de.html':'')+'#m-'+r.s:(de?'quant-vergleich.html':'quants.html'));src.title=T.card;src.setAttribute('aria-label',T.card);
+  var src=document.getElementById('src');src.href=new URL(r.s?(de?'de.html':'index.html')+'#run-'+encodeURIComponent(run):(de?'quant-vergleich.html':'quants.html'),location.href).href;src.title=T.card;src.setAttribute('aria-label',T.card);
   var img=el('img',{src:'bilder/'+run+'.jpg',alt:T.still+name,width:800,height:413});
   var gate=el('div',{class:'gate'}),b=el('button',{type:'button',class:'play'}),x=el('p',{class:'ext'});
   b.innerHTML='<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0l9 5-9 5z"/></svg>';b.appendChild(document.createTextNode(T.play));

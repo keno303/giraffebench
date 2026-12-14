@@ -1,0 +1,92 @@
+{
+  "qwen4-llamacpp-4090": {
+    "quant": "UD-Q4_K_M",
+    "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+    "parameters": 35,
+    "active": 3,
+    "arch": "MoE",
+    "date": "2026-12-03",
+    "rates": {
+      "id": "qwen/qwen4-35b-a3b",
+      "prompt": 6e-08,
+      "completion": 3.6e-07,
+      "cache": 3e-09
+    },
+    "files": [
+      {
+        "path": "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+        "size": 23664328800,
+        "sha256": "e726deb276e49404c7f4c9f9b095755f658504fc7a2debd81c23f50be45f7d76"
+      },
+      {
+        "path": "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf",
+        "size": 11520258240,
+        "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+      }
+    ],
+    "watts": 398
+  },
+  "inkling-mini-llamacpp-4090": {
+    "quant": "UD-Q4_K_XL",
+    "repo": "unsloth/Inkling-2-Mini-GGUF",
+    "parameters": 26.4,
+    "active": 3.4,
+    "arch": "MoE",
+    "date": "2026-11-17",
+    "rates": {
+      "id": "thinkingmachines/inkling-2-mini",
+      "prompt": 7.5e-08,
+      "completion": 3e-07,
+      "cache": 1.5e-08
+    },
+    "files": [
+      {
+        "path": "Inkling-2-Mini-UD-Q4_K_XL.gguf",
+        "size": 17629760736,
+        "sha256": "e64276656f072e9b2197a61723667cbdb71da66a716ffd966e572c21088f3cd3"
+      }
+    ],
+    "watts": 398
+  },
+  "bienenelfe-llamacpp-4090": {
+    "quant": "Q5_K_M",
+    "repo": "Aleph-Alpha/Bienenelfe-1.1-GGUF",
+    "parameters": 75,
+    "active": 3.4,
+    "arch": "MoE",
+    "date": "2026-11-23",
+    "rates": null,
+    "files": [
+      {
+        "path": "Bienenelfe-1.1-Q5_K_M.gguf",
+        "size": 53394217408,
+        "sha256": "f338bb58bdb7d69e2097c656737cfcad5c84dffc2ee2085914e7bcc778052195"
+      }
+    ],
+    "watts": 398
+  },
+  "anthropic--claude-opus-5.5": {
+    "date": "2026-09-22",
+    "cloud": {
+      "vendor": "Anthropic",
+      "or_id": "anthropic/claude-opus-5.5",
+      "created": "2026-09-22",
+      "hf": null,
+      "prompt": 4e-06,
+      "completion": 2e-05,
+      "cache": 2e-07
+    }
+  },
+  "anthropic--claude-fable-5.2": {
+    "date": "2026-11-09",
+    "cloud": {
+      "vendor": "Anthropic",
+      "or_id": "anthropic/claude-fable-5.2",
+      "created": "2026-11-09",
+      "hf": null,
+      "prompt": 8e-06,
+      "completion": 4e-05,
+      "cache": 2e-07
+    }
+  }
+}

@@ -9,7 +9,6 @@ function setupComparison({cards, show, run, dalign, dsync}) {
     const n = chosen.size;
     tray.hidden = !n;
     document.body.classList.toggle('choosing', !!n);
-    document.body.classList.toggle('comparing', comparing);
     grid.style.setProperty('--columns', n);
     byId('selected').textContent = n + (de ? ' von 3 ausgewählt' : ' of 3 selected');
     compare.disabled = n < 2;
@@ -22,6 +21,8 @@ function setupComparison({cards, show, run, dalign, dsync}) {
 
   function toggle() {
     comparing = !comparing;
+    // The model shortlist always shows one selected run per model.
+    document.body.classList.toggle('comparing', comparing);
     if (comparing) {
       previousY = window.scrollY;
       cards.forEach(card => {

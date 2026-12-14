@@ -1,0 +1,86 @@
+{
+  "prompt_sha256": "86b364607ea83ca18a41f84545aec05d03c28d45b063ac94427af5affb629ca5",
+  "runs": [
+    {
+      "folder": "qwen4-llamacpp-4090-pi",
+      "model": "Qwen4-35B-A3B",
+      "quant": "UD-Q4_K_M",
+      "h": "pi",
+      "version": "1.10.0",
+      "runtime": "llama.cpp · RTX 4090",
+      "seconds": [
+        3305
+      ],
+      "tokens": 8793769,
+      "fresh": 517840,
+      "cdn": "",
+      "tokens_input": 266318,
+      "tokens_output": 251522,
+      "tokens_cached": 8275929,
+      "tokens_reasoning": 0,
+      "requests": 127,
+      "tested": "2026-12-14"
+    },
+    {
+      "folder": "inkling-mini-llamacpp-4090-pi",
+      "model": "Inkling 2 Mini",
+      "quant": "UD-Q4_K_XL",
+      "h": "pi",
+      "version": "1.10.0",
+      "runtime": "llama.cpp · RTX 4090",
+      "seconds": [
+        1031,
+        3650
+      ],
+      "tokens": 13857509,
+      "fresh": 509478,
+      "cdn": "",
+      "tokens_input": 202353,
+      "tokens_output": 307125,
+      "tokens_cached": 13348031,
+      "tokens_reasoning": 0,
+      "requests": 168,
+      "tested": "2026-12-14"
+    },
+    {
+      "folder": "qwen4-llamacpp-4090-oc",
+      "model": "Qwen4-35B-A3B",
+      "quant": "UD-Q4_K_M",
+      "h": "oc",
+      "version": "2.5.1",
+      "runtime": "llama.cpp · RTX 4090",
+      "seconds": [
+        3178
+      ],
+      "tokens": 3567982,
+      "fresh": 844809,
+      "cdn": "jsDelivr",
+      "tokens_input": 555556,
+      "tokens_output": 289253,
+      "tokens_cached": 2723173,
+      "tokens_reasoning": 0,
+      "requests": 54,
+      "tested": "2026-12-14"
+    },
+    {
+      "folder": "inkling-mini-llamacpp-4090-oc",
+      "model": "Inkling 2 Mini",
+      "quant": "UD-Q4_K_XL",
+      "h": "oc",
+      "version": "2.5.1",
+      "runtime": "llama.cpp · RTX 4090",
+      "seconds": [
+        2930
+      ],
+      "tokens": 6258792,
+      "fresh": 556027,
+      "cdn": "",
+      "tokens_input": 358726,
+      "tokens_output": 197301,
+      "tokens_cached": 5702765,
+      "tokens_reasoning": 0,
+      "requests": 67,
+      "tested": "2026-12-14"
+    }
+  ]
+}
