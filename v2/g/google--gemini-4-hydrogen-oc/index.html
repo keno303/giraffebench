@@ -1,0 +1,1815 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Savanna Waterhole</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #1a1814; }
+    canvas { display: block; width: 100%; height: 100%; }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================================
+    // CONSTANTS & DETERMINISTIC MATH UTILITIES
+    // =========================================================================
+    const LOOP_DURATION = 18.0;
+    const WATER_LEVEL = 0.0;
+    const WATER_CX = 0.4, WATER_CZ = 0.2;
+
+    function clamp(v, min, max) { return v < min ? min : (v > max ? max : v); }
+    function lerp(a, b, t) { return a + (b - a) * t; }
+    function smoothstep(edge0, edge1, x) {
+      const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+      return t * t * (3 - 2 * t);
+    }
+    function wrapTime(t) {
+      return ((t % LOOP_DURATION) + LOOP_DURATION) % LOOP_DURATION;
+    }
+    function wrapAngle(a) {
+      while (a > Math.PI) a -= Math.PI * 2;
+      while (a < -Math.PI) a += Math.PI * 2;
+      return a;
+    }
+    function lerpAngle(a, b, t) {
+      return a + wrapAngle(b - a) * t;
+    }
+    function hash2(x, y) {
+      const h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+      return h - Math.floor(h);
+    }
+    function valueNoise2(x, y) {
+      const ix = Math.floor(x), iy = Math.floor(y);
+      const fx = x - ix, fy = y - iy;
+      const ux = fx * fx * (3 - 2 * fx);
+      const uy = fy * fy * (3 - 2 * fy);
+      const a = hash2(ix, iy);
+      const b = hash2(ix + 1, iy);
+      const c = hash2(ix, iy + 1);
+      const d = hash2(ix + 1, iy + 1);
+      return lerp(lerp(a, b, ux), lerp(c, d, ux), uy);
+    }
+    function fbm2(x, y, octaves = 4) {
+      let val = 0, amp = 0.5, freq = 1.0;
+      for (let i = 0; i < octaves; i++) {
+        val += amp * (valueNoise2(x * freq, y * freq) * 2 - 1);
+        freq *= 2.03;
+        amp *= 0.5;
+      }
+      return val;
+    }
+
+    // =========================================================================
+    // TERRAIN HEIGHTFIELD & WATERHOLE SHAPE
+    // =========================================================================
+    function waterholeRadiusAtAngle(angle) {
+      return 4.15
+        + 0.48 * Math.sin(2.0 * angle + 0.35)
+        + 0.28 * Math.cos(3.0 * angle - 0.9)
+        + 0.16 * Math.sin(5.0 * angle + 1.1);
+    }
+
+    function getGroundHeight(x, z) {
+      const wx = x - WATER_CX;
+      const wz = z - WATER_CZ;
+      const dist = Math.hypot(wx, wz);
+      const angle = Math.atan2(wz, wx);
+      const rEdge = waterholeRadiusAtAngle(angle);
+      const signedDist = dist - rEdge;
+
+      const rolling =
+        0.32 * Math.sin(x * 0.14 + 0.5) * Math.cos(z * 0.13 - 0.3) +
+        0.20 * Math.sin((x + z) * 0.22 - 0.7) +
+        0.15 * fbm2(x * 0.18 + 3.1, z * 0.18 - 1.7, 3);
+
+      const outerRise = 0.42 * smoothstep(1.2, 16.0, Math.max(0, signedDist));
+
+      const dxS = x - (-6.25), dzS = z - 0.65;
+      const stumbleBump = 0.15 * Math.exp(-(dxS * dxS + dzS * dzS) / 1.25)
+                        - 0.11 * Math.exp(-((x + 5.65) ** 2 + (z - 1.15) ** 2) / 0.8);
+
+      let basin = 0;
+      if (signedDist < 1.9) {
+        const t = smoothstep(-2.5, 1.9, signedDist);
+        basin = lerp(-0.88, 0.0, t);
+      }
+
+      const bankMask = smoothstep(-1.3, 1.5, signedDist);
+      let h = basin + (0.20 + rolling + outerRise + stumbleBump) * bankMask;
+
+      if (signedDist > 0.35) {
+        h = Math.max(h, 0.06 * smoothstep(0.35, 1.2, signedDist));
+      }
+      if (signedDist < -0.15) {
+        const edgeFade = smoothstep(-0.85, 0.15, signedDist);
+        h = lerp(basin, h, edgeFade);
+      }
+      return h;
+    }
+
+    // =========================================================================
+    // RENDERER, SCENE, CAMERA, CONTROLS
+    // =========================================================================
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.04;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0xd8bc94, 0.0135);
+
+    const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.15, 220);
+    camera.position.set(8.6, 3.65, 9.2);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 4.0;
+    controls.maxDistance = 32;
+    controls.maxPolarAngle = Math.PI * 0.485;
+    controls.target.set(-2.2, 1.65, 0.65);
+    controls.update();
+
+    // =========================================================================
+    // PROCEDURAL GOLDEN-HOUR SKY DOME & LIGHTING
+    // =========================================================================
+    const sunDir = new THREE.Vector3(0.62, 0.46, -0.63).normalize();
+
+    const skyGeo = new THREE.SphereGeometry(120, 32, 20);
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: { uSunDir: { value: sunDir } },
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uSunDir;
+        varying vec3 vWorldPos;
+        void main() {
+          vec3 dir = normalize(vWorldPos);
+          float h = clamp(dir.y, 0.0, 1.0);
+          vec3 horizon = vec3(0.91, 0.78, 0.59);
+          vec3 midSky  = vec3(0.57, 0.72, 0.84);
+          vec3 zenith  = vec3(0.25, 0.46, 0.70);
+          vec3 col = mix(horizon, midSky, smoothstep(0.0, 0.25, h));
+          col = mix(col, zenith, smoothstep(0.2, 0.85, h));
+
+          float sunDot = max(dot(dir, uSunDir), 0.0);
+          col += vec3(1.0, 0.84, 0.56) * pow(sunDot, 14.0) * 0.38;
+          col += vec3(1.0, 0.95, 0.82) * pow(sunDot, 220.0) * 1.1;
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `
+    });
+    scene.add(new THREE.Mesh(skyGeo, skyMat));
+
+    const hemiLight = new THREE.HemisphereLight(0xbcd6ef, 0x7c603f, 0.92);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xffe7c2, 2.75);
+    sunLight.position.copy(sunDir).multiplyScalar(32);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 4;
+    sunLight.shadow.camera.far = 75;
+    sunLight.shadow.camera.left = -18;
+    sunLight.shadow.camera.right = 18;
+    sunLight.shadow.camera.top = 18;
+    sunLight.shadow.camera.bottom = -18;
+    sunLight.shadow.bias = -0.0004;
+    sunLight.shadow.normalBias = 0.025;
+    scene.add(sunLight);
+
+    const bounceLight = new THREE.DirectionalLight(0xc9b08c, 0.44);
+    bounceLight.position.set(-14, 6, 12);
+    scene.add(bounceLight);
+
+    // =========================================================================
+    // PROCEDURAL TERRAIN MESH (HIGH-DENSITY SHORELINE + SOIL TEXTURE)
+    // =========================================================================
+    function createTerrainBumpTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      const img = ctx.createImageData(512, 512);
+      for (let y = 0; y < 512; y++) {
+        for (let x = 0; x < 512; x++) {
+          const n = 0.5 + 0.35 * fbm2(x * 0.09, y * 0.09, 3) + 0.15 * (hash2(x, y) - 0.5);
+          const v = clamp(Math.floor(n * 255), 0, 255);
+          const idx = (y * 512 + x) * 4;
+          img.data[idx] = v;
+          img.data[idx + 1] = v;
+          img.data[idx + 2] = v;
+          img.data[idx + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(16, 16);
+      return tex;
+    }
+
+    const terrainSize = 72;
+    const terrainSegs = 200;
+    const terrainGeo = new THREE.PlaneGeometry(terrainSize, terrainSize, terrainSegs, terrainSegs);
+    terrainGeo.rotateX(-Math.PI / 2);
+
+    // Concentrate mesh vertices smoothly toward waterhole center so shoreline has ~0.12m precision!
+    const tPos = terrainGeo.attributes.position;
+    const tColors = new Float32Array(tPos.count * 3);
+    const cDeepMud = new THREE.Color(0x3a2b1d);
+    const cWetMud  = new THREE.Color(0x5b422a);
+    const cBank    = new THREE.Color(0x8e6e48);
+    const cSavanna = new THREE.Color(0xb38c58);
+    const cDryGrass= new THREE.Color(0x9a8448);
+    const tmpCol   = new THREE.Color();
+
+    const halfSize = terrainSize * 0.5;
+    for (let i = 0; i < tPos.count; i++) {
+      const ux = tPos.getX(i) / halfSize;
+      const uz = tPos.getZ(i) / halfSize;
+      // Non-linear radial compression toward center
+      const x = Math.sign(ux) * Math.pow(Math.abs(ux), 1.45) * halfSize + WATER_CX * (1 - Math.abs(ux));
+      const z = Math.sign(uz) * Math.pow(Math.abs(uz), 1.45) * halfSize + WATER_CZ * (1 - Math.abs(uz));
+      const y = getGroundHeight(x, z);
+      tPos.setXYZ(i, x, y, z);
+
+      const n = 0.5 + 0.5 * fbm2(x * 0.35 + 11.2, z * 0.35 - 4.7, 3);
+      if (y < 0.05) {
+        tmpCol.copy(cDeepMud).lerp(cWetMud, smoothstep(-0.55, 0.05, y));
+      } else if (y < 0.25) {
+        tmpCol.copy(cWetMud).lerp(cBank, smoothstep(0.05, 0.25, y));
+      } else {
+        tmpCol.copy(cBank).lerp(cSavanna, smoothstep(0.25, 0.65, y));
+        tmpCol.lerp(cDryGrass, smoothstep(0.45, 0.85, n) * smoothstep(0.3, 0.7, y) * 0.65);
+      }
+      const grain = 0.92 + 0.16 * hash2(Math.floor(x * 7), Math.floor(z * 7));
+      tColors[i * 3] = tmpCol.r * grain;
+      tColors[i * 3 + 1] = tmpCol.g * grain;
+      tColors[i * 3 + 2] = tmpCol.b * grain;
+    }
+    terrainGeo.setAttribute('color', new THREE.BufferAttribute(tColors, 3));
+    terrainGeo.computeVertexNormals();
+
+    const terrainMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.92,
+      metalness: 0.02,
+      bumpMap: createTerrainBumpTexture(),
+      bumpScale: 0.06
+    });
+    const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+    terrainMesh.receiveShadow = true;
+    scene.add(terrainMesh);
+
+    // =========================================================================
+    // INTERACTIVE WATERHOLE (2D WAVE SIMULATION + REFLECTIVE DEPTH SHADER)
+    // =========================================================================
+    const WATER_RES = 128;
+    const WATER_SIZE = 15.0;
+
+    const waveCurr = new Float32Array(WATER_RES * WATER_RES);
+    const wavePrev = new Float32Array(WATER_RES * WATER_RES);
+    const waveDepthMask = new Float32Array(WATER_RES * WATER_RES);
+
+    for (let j = 0; j < WATER_RES; j++) {
+      for (let i = 0; i < WATER_RES; i++) {
+        const wx = WATER_CX + ((i / (WATER_RES - 1)) - 0.5) * WATER_SIZE;
+        const wz = WATER_CZ + ((j / (WATER_RES - 1)) - 0.5) * WATER_SIZE;
+        waveDepthMask[j * WATER_RES + i] = WATER_LEVEL - getGroundHeight(wx, wz);
+      }
+    }
+
+    function addWaterRipple(worldX, worldZ, strength = 0.045, radius = 0.34) {
+      const u = ((worldX - WATER_CX) / WATER_SIZE + 0.5) * (WATER_RES - 1);
+      const v = ((worldZ - WATER_CZ) / WATER_SIZE + 0.5) * (WATER_RES - 1);
+      const rGrid = (radius / WATER_SIZE) * (WATER_RES - 1);
+      const iMin = Math.max(1, Math.floor(u - rGrid * 2));
+      const iMax = Math.min(WATER_RES - 2, Math.ceil(u + rGrid * 2));
+      const jMin = Math.max(1, Math.floor(v - rGrid * 2));
+      const jMax = Math.min(WATER_RES - 2, Math.ceil(v + rGrid * 2));
+      for (let j = jMin; j <= jMax; j++) {
+        for (let i = iMin; i <= iMax; i++) {
+          const idx = j * WATER_RES + i;
+          if (waveDepthMask[idx] <= -0.02) continue;
+          const dx = i - u, dy = j - v;
+          const d2 = dx * dx + dy * dy;
+          const g = Math.exp(-d2 / (rGrid * rGrid * 0.55));
+          waveCurr[idx] -= strength * g;
+        }
+      }
+    }
+
+    function stepWaterSimulation() {
+      const c2 = 0.22;
+      const damp = 0.985;
+      for (let j = 1; j < WATER_RES - 1; j++) {
+        const row = j * WATER_RES;
+        for (let i = 1; i < WATER_RES - 1; i++) {
+          const idx = row + i;
+          if (waveDepthMask[idx] <= -0.02) {
+            wavePrev[idx] = 0;
+            continue;
+          }
+          const lap =
+            waveCurr[idx - 1] + waveCurr[idx + 1] +
+            waveCurr[idx - WATER_RES] + waveCurr[idx + WATER_RES] -
+            4.0 * waveCurr[idx];
+          let next = (2.0 * waveCurr[idx] - wavePrev[idx] + c2 * lap) * damp;
+          const shallow = smoothstep(-0.02, 0.15, waveDepthMask[idx]);
+          next *= lerp(0.88, 1.0, shallow);
+          wavePrev[idx] = clamp(next, -0.18, 0.18);
+        }
+      }
+      for (let k = 0; k < waveCurr.length; k++) {
+        const tmp = waveCurr[k];
+        waveCurr[k] = wavePrev[k];
+        wavePrev[k] = tmp;
+      }
+    }
+
+    const waterGeo = new THREE.PlaneGeometry(WATER_SIZE, WATER_SIZE, WATER_RES - 1, WATER_RES - 1);
+    waterGeo.rotateX(-Math.PI / 2);
+    const wPos = waterGeo.attributes.position;
+    const wDepthAttr = new Float32Array(wPos.count);
+    for (let i = 0; i < wPos.count; i++) wDepthAttr[i] = waveDepthMask[i];
+    waterGeo.setAttribute('aDepth', new THREE.BufferAttribute(wDepthAttr, 1));
+
+    const waterMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uTime: { value: 0 },
+        uSunDir: { value: sunDir }
+      },
+      vertexShader: `
+        attribute float aDepth;
+        varying vec3 vWorldPos;
+        varying vec3 vNormal;
+        varying float vDepth;
+        void main() {
+          vDepth = aDepth;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          vNormal = normalize(mat3(modelMatrix) * normal);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uSunDir;
+        varying vec3 vWorldPos;
+        varying vec3 vNormal;
+        varying float vDepth;
+
+        void main() {
+          vec2 p = vWorldPos.xz;
+          vec2 breezeGrad =
+            vec2(2.3, 1.7) * cos(dot(p, vec2(2.3, 1.7)) + uTime * 1.45) * 0.004 +
+            vec2(-1.9, 2.8) * cos(dot(p, vec2(-1.9, 2.8)) + uTime * 1.15) * 0.0035 +
+            vec2(3.7, -2.1) * cos(dot(p, vec2(3.7, -2.1)) - uTime * 1.75) * 0.0025;
+
+          vec3 N = normalize(vNormal + vec3(breezeGrad.x, 0.0, breezeGrad.y));
+          vec3 V = normalize(cameraPosition - vWorldPos);
+          float fresnel = pow(1.0 - max(dot(N, V), 0.0), 4.0);
+          fresnel = clamp(0.06 + 0.92 * fresnel, 0.0, 1.0);
+
+          vec3 R = reflect(-V, N);
+          float rh = clamp(R.y, 0.0, 1.0);
+          vec3 skyRefl = mix(vec3(0.90, 0.78, 0.60), vec3(0.45, 0.65, 0.80), smoothstep(0.0, 0.45, rh));
+          float sunRefl = pow(max(dot(R, uSunDir), 0.0), 180.0);
+          vec3 sunGlow = vec3(1.0, 0.92, 0.72) * sunRefl * 2.2;
+
+          float depthFactor = smoothstep(0.0, 0.55, vDepth);
+          vec3 shallowCol = vec3(0.37, 0.29, 0.19);
+          vec3 deepCol    = vec3(0.14, 0.21, 0.19);
+          vec3 waterBody  = mix(shallowCol, deepCol, depthFactor);
+
+          float rippleSlope = length(N.xz);
+          vec3 col = mix(waterBody, skyRefl, fresnel * 0.82) + sunGlow;
+          col += vec3(0.96, 0.89, 0.75) * smoothstep(0.025, 0.14, rippleSlope) * 0.34;
+
+          float alpha = smoothstep(-0.005, 0.075, vDepth) * mix(0.62, 0.95, max(depthFactor, fresnel));
+          if (alpha < 0.004) discard;
+          gl_FragColor = vec4(col, alpha);
+        }
+      `
+    });
+
+    const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+    waterMesh.position.set(WATER_CX, WATER_LEVEL, WATER_CZ);
+    scene.add(waterMesh);
+
+    function syncWaterGeometry() {
+      for (let i = 0; i < wPos.count; i++) wPos.setY(i, waveCurr[i]);
+      wPos.needsUpdate = true;
+      waterGeo.computeVertexNormals();
+    }
+
+    // =========================================================================
+    // PROCEDURAL SAVANNA ROCKS, GRASS TUFTS & ACACIA TREES
+    // =========================================================================
+    const envGroup = new THREE.Group();
+    scene.add(envGroup);
+
+    function createRock(x, z, scaleX, scaleY, scaleZ, rotY, seed) {
+      const geo = new THREE.IcosahedronGeometry(1, 3);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
+        const n = 0.80 + 0.36 * fbm2(vx * 2.1 + seed, vz * 2.1 - vy * 1.4, 3);
+        pos.setXYZ(i, vx * scaleX * n, vy * scaleY * n, vz * scaleZ * n);
+      }
+      geo.computeVertexNormals();
+      const mat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color().setHSL(0.075, 0.28, 0.21 + 0.06 * hash2(seed, 3)),
+        roughness: 0.92,
+        metalness: 0.02
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(x, getGroundHeight(x, z) + scaleY * 0.14, z);
+      mesh.rotation.y = rotY;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      envGroup.add(mesh);
+    }
+
+    const rockSpecs = [
+      [-6.25, 0.65, 0.28, 0.12, 0.22, 0.5, 1.2],
+      [-5.65, 1.20, 0.20, 0.09, 0.18, 1.8, 2.4],
+      [-3.4, -3.5, 0.55, 0.26, 0.42, 0.9, 3.1],
+      [-2.9, -3.9, 0.34, 0.18, 0.28, 2.1, 4.7],
+      [ 4.6, -2.6, 0.62, 0.29, 0.48, 1.2, 5.5],
+      [ 5.1, -2.0, 0.38, 0.20, 0.31, 2.5, 6.8],
+      [ 4.2,  3.2, 0.52, 0.25, 0.44, 0.4, 7.2],
+      [ 3.6,  3.7, 0.29, 0.15, 0.26, 1.7, 8.9],
+      [-2.0,  4.9, 0.46, 0.21, 0.36, 2.8, 9.4],
+      [ 8.2, -5.5, 0.78, 0.34, 0.62, 0.7, 10.1],
+    ];
+    rockSpecs.forEach(s => createRock(...s));
+
+    function createGrassTufts() {
+      const bladeGeo = new THREE.ConeGeometry(0.032, 0.50, 4, 2);
+      bladeGeo.translate(0, 0.25, 0);
+      const bPos = bladeGeo.attributes.position;
+      for (let i = 0; i < bPos.count; i++) {
+        const y = bPos.getY(i);
+        bPos.setZ(i, bPos.getZ(i) + y * y * 0.40);
+      }
+      bladeGeo.computeVertexNormals();
+
+      const bladeMat = new THREE.MeshStandardMaterial({
+        color: 0xb7994e,
+        roughness: 0.85,
+        side: THREE.DoubleSide
+      });
+
+      const count = 1100;
+      const inst = new THREE.InstancedMesh(bladeGeo, bladeMat, count);
+      inst.receiveShadow = true;
+
+      const dummy = new THREE.Object3D();
+      const col = new THREE.Color();
+      let placed = 0, attempts = 0;
+      while (placed < count && attempts < 6000) {
+        attempts++;
+        const r = 4.6 + Math.pow(hash2(attempts, 1.3), 0.72) * 20.0;
+        const a = hash2(attempts, 7.9) * Math.PI * 2;
+        const gx = WATER_CX + Math.cos(a) * r;
+        const gz = WATER_CZ + Math.sin(a) * r;
+        const gy = getGroundHeight(gx, gz);
+        if (gy < 0.08) continue;
+
+        for (let b = 0; b < 5 && placed < count; b++) {
+          const ox = gx + (hash2(attempts + b, 3.1) - 0.5) * 0.24;
+          const oz = gz + (hash2(attempts + b, 5.7) - 0.5) * 0.24;
+          const oy = getGroundHeight(ox, oz);
+          dummy.position.set(ox, oy - 0.02, oz);
+          dummy.rotation.set(
+            (hash2(placed, 2.1) - 0.5) * 0.48,
+            hash2(placed, 4.4) * Math.PI * 2,
+            (hash2(placed, 6.7) - 0.5) * 0.48
+          );
+          const nearWater = smoothstep(0.1, 0.8, oy);
+          const sc = (0.58 + 0.78 * hash2(placed, 8.8)) * (1.28 - 0.35 * nearWater);
+          dummy.scale.set(sc, sc, sc);
+          dummy.updateMatrix();
+          inst.setMatrixAt(placed, dummy.matrix);
+
+          col.setRGB(
+            lerp(0.45, 0.76, nearWater) + (hash2(placed, 9.1) - 0.5) * 0.08,
+            lerp(0.52, 0.62, nearWater) + (hash2(placed, 9.2) - 0.5) * 0.08,
+            lerp(0.24, 0.29, nearWater)
+          );
+          inst.setColorAt(placed, col);
+          placed++;
+        }
+      }
+      inst.count = placed;
+      inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      envGroup.add(inst);
+    }
+    createGrassTufts();
+
+    function createAcaciaTree(x, z, scale, rotY) {
+      const tree = new THREE.Group();
+      const gy = getGroundHeight(x, z);
+      tree.position.set(x, gy - 0.08, z);
+      tree.rotation.y = rotY;
+      tree.scale.setScalar(scale);
+
+      const barkMat = new THREE.MeshStandardMaterial({ color: 0x4f3d2d, roughness: 0.95 });
+
+      const trunkGeo = new THREE.CylinderGeometry(0.15, 0.29, 3.25, 8);
+      trunkGeo.translate(0, 1.62, 0);
+      const trunk = new THREE.Mesh(trunkGeo, barkMat);
+      trunk.rotation.z = 0.05;
+      trunk.castShadow = true;
+      trunk.receiveShadow = true;
+      tree.add(trunk);
+
+      const branchAngles = [0.1, 1.25, 2.35, 3.55, 4.7, 5.55];
+      branchAngles.forEach((ang, idx) => {
+        const len = 1.9 + 0.45 * (idx % 2);
+        const brGeo = new THREE.CylinderGeometry(0.05, 0.115, len, 6);
+        brGeo.translate(0, len * 0.5, 0);
+        const br = new THREE.Mesh(brGeo, barkMat);
+        br.position.set(-0.12, 2.7, 0);
+        br.rotation.order = 'YXZ';
+        br.rotation.y = ang;
+        br.rotation.x = 0.74 + (idx % 3) * 0.09;
+        br.castShadow = true;
+        tree.add(br);
+
+        const tipDist = len * Math.sin(br.rotation.x);
+        const tipY = 2.7 + len * Math.cos(br.rotation.x);
+        const cx = -0.12 + Math.sin(ang) * tipDist;
+        const cz = Math.cos(ang) * tipDist;
+
+        for (let k = 0; k < 3; k++) {
+          const padGeo = new THREE.IcosahedronGeometry(0.95 + 0.25 * hash2(idx, k), 1);
+          padGeo.scale(1.35, 0.26, 1.25);
+          const leafMat = new THREE.MeshStandardMaterial({
+            color: new THREE.Color().setHSL(0.22 + 0.03 * hash2(idx, k + 4), 0.36, 0.22 + 0.06 * hash2(idx, k + 9)),
+            roughness: 0.9
+          });
+          const pad = new THREE.Mesh(padGeo, leafMat);
+          pad.position.set(
+            cx + (hash2(idx + k, 1.1) - 0.5) * 0.9,
+            tipY + (hash2(idx + k, 2.2) - 0.5) * 0.16,
+            cz + (hash2(idx + k, 3.3) - 0.5) * 0.9
+          );
+          pad.rotation.y = hash2(idx, k) * Math.PI;
+          pad.castShadow = true;
+          pad.receiveShadow = true;
+          tree.add(pad);
+        }
+      });
+
+      envGroup.add(tree);
+    }
+
+    createAcaciaTree(-14.5, -12.0, 1.25, 0.5);
+    createAcaciaTree( 15.5, -11.0, 1.10, 2.1);
+    createAcaciaTree(-17.0,   9.5, 1.05, 1.4);
+    createAcaciaTree( 18.5,   6.0, 1.35, 3.9);
+
+    // =========================================================================
+    // PROCEDURAL GIRAFFE COAT TEXTURE GENERATOR (HIGH-RES, UNIQUE PER ANIMAL)
+    // =========================================================================
+    function createGiraffeCoatTexture(opts) {
+      const size = 768;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const img = ctx.createImageData(size, size);
+
+      const {
+        seed, patchRgbA, patchRgbB, creamRgb, muzzleRgb, hoofRgb,
+        cellsU, cellsV, borderWidth
+      } = opts;
+
+      const pts = [];
+      for (let j = 0; j < cellsV; j++) {
+        for (let i = 0; i < cellsU; i++) {
+          const jx = (hash2(i * 13 + seed, j * 29 + seed) - 0.5) * 0.72;
+          const jy = (hash2(i * 41 + seed, j * 17 + seed) - 0.5) * 0.72;
+          pts.push({
+            u: (i + 0.5 + jx) / cellsU,
+            v: (j + 0.5 + jy) / cellsV,
+            tone: hash2(i + seed * 3, j + seed * 7)
+          });
+        }
+      }
+
+      for (let py = 0; py < size; py++) {
+        const v = 1.0 - py / (size - 1);
+        for (let px = 0; px < size; px++) {
+          const u = px / size;
+          const angle = u * Math.PI * 2;
+          const wx = Math.cos(angle) * 0.14;
+          const wy = Math.sin(angle) * 0.14;
+          const warpU = u + 0.017 * fbm2(wx * 8 + seed, v * 12, 2);
+          const warpV = v + 0.017 * fbm2(wy * 8 - seed, v * 12 + 4.1, 2);
+
+          const spotScale = v > 0.78 ? 1.85 : (v > 0.56 ? 1.25 : 1.0);
+
+          let d1 = 999, d2 = 999, bestTone = 0.5;
+          for (let k = 0; k < pts.length; k++) {
+            let du = Math.abs(warpU - pts[k].u);
+            if (du > 0.5) du = 1.0 - du;
+            const dv = warpV - pts[k].v;
+            const d = Math.hypot(du * spotScale, dv * spotScale * 1.15);
+            if (d < d1) {
+              d2 = d1; d1 = d; bestTone = pts[k].tone;
+            } else if (d < d2) {
+              d2 = d;
+            }
+          }
+
+          const edge = d2 - d1;
+          const bw = borderWidth * (v > 0.78 ? 1.35 : 1.0);
+          const patchMask = smoothstep(bw * 0.72, bw * 1.22, edge);
+
+          const bellyFactor = Math.pow(Math.max(0, -Math.cos(angle)), 1.6);
+          const hairNoise = 0.94 + 0.12 * hash2(px * 0.7 + seed, py * 1.3);
+
+          const pR = lerp(patchRgbA[0], patchRgbB[0], bestTone);
+          const pG = lerp(patchRgbA[1], patchRgbB[1], bestTone);
+          const pB = lerp(patchRgbA[2], patchRgbB[2], bestTone);
+          let r, g, b;
+
+          if (v < 0.35) {
+            const hoofMask = 1.0 - smoothstep(0.032, 0.048, v);
+            const upperSpotFade = smoothstep(0.14, 0.25, v);
+            const legMask = patchMask * upperSpotFade;
+            r = lerp(creamRgb[0], pR, legMask);
+            g = lerp(creamRgb[1], pG, legMask);
+            b = lerp(creamRgb[2], pB, legMask);
+            r = lerp(r, hoofRgb[0], hoofMask);
+            g = lerp(g, hoofRgb[1], hoofMask);
+            b = lerp(b, hoofRgb[2], hoofMask);
+          } else {
+            const bellyFade = 1.0 - bellyFactor * 0.85 * (1.0 - smoothstep(0.86, 0.96, v));
+            const headSpotFade = 1.0 - smoothstep(0.88, 0.95, v);
+            const mask = patchMask * bellyFade * headSpotFade;
+            r = lerp(creamRgb[0], pR, mask);
+            g = lerp(creamRgb[1], pG, mask);
+            b = lerp(creamRgb[2], pB, mask);
+
+            const muzzleMask = smoothstep(0.92, 0.975, v);
+            r = lerp(r, muzzleRgb[0], muzzleMask);
+            g = lerp(g, muzzleRgb[1], muzzleMask);
+            b = lerp(b, muzzleRgb[2], muzzleMask);
+          }
+
+          const idx = (py * size + px) * 4;
+          img.data[idx]     = clamp(Math.round(r * hairNoise), 0, 255);
+          img.data[idx + 1] = clamp(Math.round(g * hairNoise), 0, 255);
+          img.data[idx + 2] = clamp(Math.round(b * hairNoise), 0, 255);
+          img.data[idx + 3] = 255;
+        }
+      }
+
+      ctx.putImageData(img, 0, 0);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // =========================================================================
+    // PROCEDURAL ARTICULATED SKINNED-MESH GIRAFFE BUILDER
+    // =========================================================================
+    function loftSkinnedTube(slices, radialSegs) {
+      const positions = [];
+      const uvs = [];
+      const skinIndices = [];
+      const skinWeights = [];
+      const indices = [];
+
+      const ringVerts = radialSegs + 1;
+      const vLocal = new THREE.Vector3();
+
+      for (let s = 0; s < slices.length; s++) {
+        const sl = slices[s];
+        for (let r = 0; r <= radialSegs; r++) {
+          const u = r / radialSegs;
+          const theta = u * Math.PI * 2;
+          const sinT = Math.sin(theta);
+          const cosT = Math.cos(theta);
+
+          let x = sinT * sl.rx;
+          let y = cosT * sl.ry;
+          if (sl.keel && cosT < 0) {
+            x *= 1.0 - sl.keel * (-cosT) * 0.20;
+          }
+          if (sl.dorsal && cosT > 0.3) {
+            y += sl.dorsal * Math.pow((cosT - 0.3) / 0.7, 1.5);
+          }
+
+          vLocal.set(x, y, 0).applyQuaternion(sl.quat).add(sl.center);
+          positions.push(vLocal.x, vLocal.y, vLocal.z);
+          uvs.push(u, sl.v);
+
+          skinIndices.push(sl.b0, sl.b1, 0, 0);
+          skinWeights.push(sl.w0, sl.w1, 0, 0);
+        }
+      }
+
+      for (let s = 0; s < slices.length - 1; s++) {
+        for (let r = 0; r < radialSegs; r++) {
+          const a = s * ringVerts + r;
+          const b = (s + 1) * ringVerts + r;
+          const c = (s + 1) * ringVerts + (r + 1);
+          const d = s * ringVerts + (r + 1);
+          indices.push(a, b, d);
+          indices.push(b, c, d);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+      geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    function createGiraffe(spec) {
+      const coatTex = createGiraffeCoatTexture(spec.coat);
+      const coatMat = new THREE.MeshStandardMaterial({
+        map: coatTex,
+        roughness: 0.84,
+        metalness: 0.02
+      });
+
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x261a12, roughness: 0.72 });
+      const eyeMat  = new THREE.MeshStandardMaterial({ color: 0x120c08, roughness: 0.12, metalness: 0.1 });
+      const maneMat = new THREE.MeshStandardMaterial({ color: spec.maneColor, roughness: 0.92, side: THREE.DoubleSide });
+      const hoofMat = new THREE.MeshStandardMaterial({ color: 0x2c241d, roughness: 0.65 });
+
+      const bones = [];
+      function addBone(name, parent, x, y, z) {
+        const b = new THREE.Bone();
+        b.name = name;
+        b.position.set(x, y, z);
+        if (parent) parent.add(b);
+        b.userData.idx = bones.length;
+        bones.push(b);
+        return b;
+      }
+
+      const {
+        torsoLen, hipH, shoulderH, barrelRx, barrelRy,
+        neckLen, neckBaseR, neckTopR, headLen,
+        frontUpper, frontForearm, frontCannon, frontPastern,
+        hindThigh, hindGaskin, hindCannon, hindPastern,
+        shoulderSpread, hipSpread
+      } = spec;
+
+      const rootY = lerp(hipH, shoulderH, 0.5);
+      const root = addBone('root', null, 0, rootY, 0);
+
+      const spineZ = torsoLen * 0.25;
+      const chestZ = torsoLen * 0.25;
+      const chestY = (shoulderH - rootY);
+      const pelvisZ = -torsoLen * 0.48;
+      const pelvisY = (hipH - rootY);
+
+      const chest = addBone('chest', root, 0, chestY * 0.5, spineZ);
+      const withers = addBone('withers', chest, 0, chestY * 0.5, chestZ);
+
+      const neckAngle = spec.neckRestPitch;
+      const nSegLen = neckLen / 5;
+      const nDy = Math.sin(neckAngle) * nSegLen;
+      const nDz = Math.cos(neckAngle) * nSegLen;
+
+      const neck0 = addBone('neck0', withers, 0, 0.05 * spec.scale, 0.08 * spec.scale);
+      const neck1 = addBone('neck1', neck0, 0, nDy, nDz);
+      const neck2 = addBone('neck2', neck1, 0, nDy, nDz);
+      const neck3 = addBone('neck3', neck2, 0, nDy, nDz);
+      const neck4 = addBone('neck4', neck3, 0, nDy, nDz);
+      const head  = addBone('head',  neck4, 0, nDy, nDz);
+
+      const pelvis = addBone('pelvis', root, 0, pelvisY, pelvisZ);
+      const tail0  = addBone('tail0', pelvis, 0, 0.08 * spec.scale, -0.18 * spec.scale);
+      const tail1  = addBone('tail1', tail0,  0, -0.26 * spec.scale, -0.07 * spec.scale);
+      const tail2  = addBone('tail2', tail1,  0, -0.28 * spec.scale, -0.02 * spec.scale);
+
+      function makeFrontLeg(sideSign, tag) {
+        const sh = addBone(tag + '_sh', withers, sideSign * shoulderSpread, -0.08 * spec.scale, -0.03 * spec.scale);
+        const el = addBone(tag + '_el', sh, 0, -frontUpper * 0.94, -frontUpper * 0.34);
+        const ca = addBone(tag + '_ca', el, 0, -frontForearm * 0.97, frontForearm * 0.24);
+        const fe = addBone(tag + '_fe', ca, 0, -frontCannon, 0);
+        const ho = addBone(tag + '_ho', fe, 0, -frontPastern, 0.04 * spec.scale);
+        return { sh, el, ca, fe, ho, sideSign };
+      }
+
+      function makeHindLeg(sideSign, tag) {
+        const hi = addBone(tag + '_hi', pelvis, sideSign * hipSpread, -0.04 * spec.scale, 0.0);
+        const st = addBone(tag + '_st', hi, 0, -hindThigh * 0.90, hindThigh * 0.44);
+        const hk = addBone(tag + '_hk', st, 0, -hindGaskin * 0.88, -hindGaskin * 0.47);
+        const fe = addBone(tag + '_fe', hk, 0, -hindCannon, 0);
+        const ho = addBone(tag + '_ho', fe, 0, -hindPastern, 0.04 * spec.scale);
+        return { hi, st, hk, fe, ho, sideSign };
+      }
+
+      const fl = makeFrontLeg( 1, 'fl');
+      const fr = makeFrontLeg(-1, 'fr');
+      const rl = makeHindLeg( 1, 'rl');
+      const rr = makeHindLeg(-1, 'rr');
+
+      root.updateMatrixWorld(true);
+
+      function bPos(bone) {
+        const v = new THREE.Vector3();
+        bone.getWorldPosition(v);
+        return v;
+      }
+      function lerpVec(a, b, t) {
+        return new THREE.Vector3().lerpVectors(a, b, t);
+      }
+      function makeSliceQuat(tangent) {
+        const q = new THREE.Quaternion();
+        q.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tangent.clone().normalize());
+        return q;
+      }
+
+      const pPelvis = bPos(pelvis);
+      const pRoot   = bPos(root);
+      const pChest  = bPos(chest);
+      const pWith   = bPos(withers);
+      const pN0     = bPos(neck0);
+      const pN1     = bPos(neck1);
+      const pN2     = bPos(neck2);
+      const pN3     = bPos(neck3);
+      const pN4     = bPos(neck4);
+      const pHead   = bPos(head);
+
+      const headFwd = new THREE.Vector3(0, -0.34, 0.94).normalize();
+      const pBrow   = pHead.clone().addScaledVector(headFwd, headLen * 0.26).add(new THREE.Vector3(0, 0.04 * spec.scale, 0));
+      const pMuzMid = pHead.clone().addScaledVector(headFwd, headLen * 0.68);
+      const pMuzTip = pHead.clone().addScaledVector(headFwd, headLen * 1.00);
+      const pRumpEnd= pPelvis.clone().add(new THREE.Vector3(0, -0.02 * spec.scale, -0.28 * spec.scale));
+
+      const bodySlices = [];
+      function addBodyControl(center, tangent, rx, ry, v, b0, b1, w0, dorsal = 0, keel = 0) {
+        bodySlices.push({
+          center, quat: makeSliceQuat(tangent),
+          rx, ry, v, b0: b0.userData.idx, b1: b1.userData.idx, w0, w1: 1 - w0,
+          dorsal, keel
+        });
+      }
+
+      const torsoDir = pWith.clone().sub(pPelvis).normalize();
+      const neckDir  = pHead.clone().sub(pN0).normalize();
+      const s = spec.scale;
+
+      // Extra smooth rings across withers & neck base so deep drinking bend never creases!
+      addBodyControl(pRumpEnd.clone().add(new THREE.Vector3(0, -0.03*s, -0.06*s)), torsoDir, 0.02*s, 0.02*s, 0.36, pelvis, pelvis, 1);
+      addBodyControl(pRumpEnd, torsoDir, barrelRx * 0.58, barrelRy * 0.54, 0.37, pelvis, pelvis, 1);
+      addBodyControl(pPelvis, torsoDir, barrelRx * 0.88, barrelRy * 0.80, 0.40, pelvis, root, 0.78, 0.02*s, 0.06);
+      addBodyControl(lerpVec(pPelvis, pRoot, 0.5), torsoDir, barrelRx * 0.96, barrelRy * 0.88, 0.44, pelvis, root, 0.35, 0.02*s, 0.10);
+      addBodyControl(pRoot, torsoDir, barrelRx * 1.02, barrelRy * 0.95, 0.47, root, chest, 0.52, 0.03*s, 0.14);
+      addBodyControl(pChest, torsoDir, barrelRx * 1.00, barrelRy * 1.01, 0.505, chest, withers, 0.52, 0.04*s, 0.14);
+      addBodyControl(lerpVec(pChest, pWith, 0.55), lerpVec(torsoDir, neckDir, 0.20).normalize(), barrelRx * 0.95, barrelRy * 1.02, 0.53, withers, chest, 0.72, 0.05*s, 0.14);
+      addBodyControl(pWith, lerpVec(torsoDir, neckDir, 0.45).normalize(), barrelRx * 0.87, barrelRy * 0.96, 0.552, withers, neck0, 0.58, 0.04*s, 0.12);
+      addBodyControl(lerpVec(pWith, pN0, 0.45), lerpVec(torsoDir, neckDir, 0.65).normalize(), neckBaseR * 1.04, neckBaseR * 1.50, 0.568, withers, neck0, 0.42, 0.03*s, 0.10);
+      addBodyControl(lerpVec(pWith, pN0, 0.80), lerpVec(torsoDir, neckDir, 0.78).normalize(), neckBaseR * 0.94, neckBaseR * 1.40, 0.580, neck0, neck1, 0.72, 0.02*s, 0.08);
+
+      const neckBones = [neck0, neck1, neck2, neck3, neck4, head];
+      const neckPts   = [pN0, pN1, pN2, pN3, pN4, pHead];
+      for (let i = 0; i < 6; i++) {
+        const t = i / 5;
+        const rBase = lerp(neckBaseR, neckTopR, Math.pow(t, 0.82));
+        const rx = rBase * 0.82;
+        const ry = rBase * (i === 0 ? 1.32 : 1.18);
+        const dir = i === 0 ? lerpVec(torsoDir, neckDir, 0.86).normalize() :
+                    i === 5 ? lerpVec(neckDir, headFwd, 0.45).normalize() : neckDir;
+        const bPrev = neckBones[Math.max(0, i - 1)];
+        const bCurr = neckBones[i];
+        const vCoord = lerp(0.592, 0.83, t);
+        addBodyControl(neckPts[i], dir, rx, ry, vCoord, bCurr, bPrev, 0.75, 0.02 * s, 0.08 * (1 - t));
+      }
+
+      addBodyControl(pHead.clone().add(new THREE.Vector3(0, 0.03*s, 0.04*s)), headFwd, spec.headRx * 1.05, spec.headRy * 1.08, 0.86, head, neck4, 0.9, 0.02*s, 0);
+      addBodyControl(pBrow, headFwd, spec.headRx * 0.92, spec.headRy * 0.94, 0.90, head, head, 1, 0.01*s, 0);
+      addBodyControl(pMuzMid, headFwd, spec.headRx * 0.56, spec.headRy * 0.60, 0.94, head, head, 1, 0, 0);
+      addBodyControl(pMuzTip.clone().addScaledVector(headFwd, -0.05*s), headFwd, spec.headRx * 0.46, spec.headRy * 0.48, 0.975, head, head, 1);
+      addBodyControl(pMuzTip, headFwd, 0.015*s, 0.015*s, 0.995, head, head, 1);
+
+      function buildLegSlices(legBones, radii) {
+        const pts = legBones.map(b => bPos(b));
+        const slices = [];
+        const downDir = new THREE.Vector3(0, -1, 0);
+        const qDown = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), downDir);
+
+        for (let seg = 0; seg < 4; seg++) {
+          const pA = pts[seg], pB = pts[seg + 1];
+          const bA = legBones[seg], bB = legBones[seg + 1];
+          const steps = seg === 0 ? 5 : (seg === 3 ? 4 : 6);
+          for (let k = 0; k < steps; k++) {
+            const t = k / steps;
+            const c = lerpVec(pA, pB, t);
+            const r = lerp(radii[seg], radii[seg + 1], t);
+
+            let rx = r * 0.86, rz = r * 1.05;
+            if (seg === 0) {
+              const topFlare = 1.0 + 0.40 * (1 - t);
+              rx *= topFlare; rz *= topFlare * 1.12;
+            }
+            if (seg === 2 && t > 0.85) { rx *= 1.15; rz *= 1.18; }
+            if (seg === 3 && t > 0.55) { rx *= 1.32; rz *= 1.55; }
+
+            const wA = clamp(1.0 - t * 0.85, 0.15, 1.0);
+            const v = lerp(0.345, 0.005, (seg + t) / 4);
+
+            slices.push({
+              center: c, quat: qDown, rx, ry: rz, v,
+              b0: bA.userData.idx, b1: bB.userData.idx,
+              w0: t < 0.15 ? 1.0 : (t > 0.85 ? 0.15 : wA),
+              w1: t < 0.15 ? 0.0 : (t > 0.85 ? 0.85 : 1 - wA)
+            });
+          }
+        }
+        const pSole = pts[4];
+        slices.push({
+          center: pSole.clone().add(new THREE.Vector3(0, 0.005, 0)),
+          quat: qDown, rx: radii[4] * 1.35, ry: radii[4] * 1.65, v: 0.004,
+          b0: legBones[4].userData.idx, b1: legBones[4].userData.idx, w0: 1, w1: 0
+        });
+        slices.push({
+          center: pSole, quat: qDown, rx: 0.005, ry: 0.005, v: 0.002,
+          b0: legBones[4].userData.idx, b1: legBones[4].userData.idx, w0: 1, w1: 0
+        });
+        return slices;
+      }
+
+      const ls = spec.legThicknessScale || s;
+      const fRadii = [0.165*ls, 0.096*ls, 0.062*ls, 0.044*ls, 0.056*ls];
+      const hRadii = [0.175*ls, 0.104*ls, 0.064*ls, 0.044*ls, 0.056*ls];
+
+      const flSlices = buildLegSlices([fl.sh, fl.el, fl.ca, fl.fe, fl.ho], fRadii);
+      const frSlices = buildLegSlices([fr.sh, fr.el, fr.ca, fr.fe, fr.ho], fRadii);
+      const rlSlices = buildLegSlices([rl.hi, rl.st, rl.hk, rl.fe, rl.ho], hRadii);
+      const rrSlices = buildLegSlices([rr.hi, rr.st, rr.hk, rr.fe, rr.ho], hRadii);
+
+      const tPts = [bPos(tail0), bPos(tail1), bPos(tail2)];
+      const tailSlices = [
+        { center: tPts[0], quat: makeSliceQuat(new THREE.Vector3(0,-1,-0.2)), rx: 0.040*s, ry: 0.040*s, v: 0.37, b0: tail0.userData.idx, b1: pelvis.userData.idx, w0: 0.7, w1: 0.3 },
+        { center: tPts[1], quat: makeSliceQuat(new THREE.Vector3(0,-1,-0.1)), rx: 0.024*s, ry: 0.024*s, v: 0.38, b0: tail1.userData.idx, b1: tail0.userData.idx, w0: 0.8, w1: 0.2 },
+        { center: tPts[2], quat: makeSliceQuat(new THREE.Vector3(0,-1,0)),    rx: 0.015*s, ry: 0.015*s, v: 0.39, b0: tail2.userData.idx, b1: tail1.userData.idx, w0: 0.85, w1: 0.15 }
+      ];
+
+      const group = new THREE.Group();
+      const skeleton = new THREE.Skeleton(bones);
+
+      function makePartSkinnedMesh(slices, radialSegs) {
+        const geo = loftSkinnedTube(slices, radialSegs);
+        const mesh = new THREE.SkinnedMesh(geo, coatMat);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.frustumCulled = false;
+        mesh.bind(skeleton);
+        group.add(mesh);
+        return mesh;
+      }
+
+      const bodyMesh = makePartSkinnedMesh(bodySlices, 20);
+      bodyMesh.add(root);
+      makePartSkinnedMesh(flSlices, 12);
+      makePartSkinnedMesh(frSlices, 12);
+      makePartSkinnedMesh(rlSlices, 12);
+      makePartSkinnedMesh(rrSlices, 12);
+      makePartSkinnedMesh(tailSlices, 8);
+
+      const muzzleTip = new THREE.Object3D();
+      muzzleTip.position.copy(headFwd).multiplyScalar(headLen * 0.96);
+      muzzleTip.position.y -= 0.04 * s;
+      head.add(muzzleTip);
+
+      const eyeGeo = new THREE.SphereGeometry(spec.eyeRadius, 12, 10);
+      for (const side of [-1, 1]) {
+        const eye = new THREE.Mesh(eyeGeo, eyeMat);
+        eye.position.set(side * spec.headRx * 0.82, 0.038 * s, headLen * 0.22);
+        head.add(eye);
+      }
+
+      for (const side of [-1, 1]) {
+        const oss = new THREE.Group();
+        oss.position.set(side * 0.055 * s, 0.08 * s, 0.02 * s);
+        oss.rotation.z = -side * 0.14;
+        oss.rotation.x = spec.ossiconeSweep;
+
+        const stalkGeo = new THREE.CylinderGeometry(0.016 * s, 0.024 * s, spec.ossiconeLen, 8);
+        stalkGeo.translate(0, spec.ossiconeLen * 0.5, 0);
+        const stalk = new THREE.Mesh(stalkGeo, coatMat);
+        stalk.castShadow = true;
+        oss.add(stalk);
+
+        const tuftGeo = new THREE.SphereGeometry(0.028 * s, 8, 8);
+        tuftGeo.scale(1, 1.25, 1);
+        const tuft = new THREE.Mesh(tuftGeo, maneMat);
+        tuft.position.y = spec.ossiconeLen;
+        oss.add(tuft);
+        head.add(oss);
+      }
+
+      const ears = [];
+      for (const side of [-1, 1]) {
+        const earPivot = new THREE.Group();
+        earPivot.position.set(side * spec.headRx * 0.85, 0.045 * s, -0.02 * s);
+        earPivot.rotation.set(0.25, side * 0.35, -side * 1.15);
+
+        const earGeo = new THREE.ConeGeometry(spec.earLen * 0.32, spec.earLen, 7);
+        earGeo.scale(0.38, 1.0, 1.0);
+        earGeo.translate(0, spec.earLen * 0.5, 0);
+        const earMesh = new THREE.Mesh(earGeo, coatMat);
+        earMesh.castShadow = true;
+        earPivot.add(earMesh);
+        head.add(earPivot);
+        ears.push(earPivot);
+      }
+
+      const nosGeo = new THREE.SphereGeometry(0.018 * s, 8, 8);
+      nosGeo.scale(0.7, 0.6, 1.4);
+      for (const side of [-1, 1]) {
+        const nos = new THREE.Mesh(nosGeo, darkMat);
+        nos.position.set(side * spec.headRx * 0.28, -headLen * 0.27, headLen * 0.90);
+        head.add(nos);
+      }
+
+      // Soft, closely-spaced upright chestnut mane fur tufts (natural rounded brush ridge)
+      const neckBoneList = [withers, neck0, neck1, neck2, neck3, neck4];
+      for (let i = 0; i < neckBoneList.length; i++) {
+        const b = neckBoneList[i];
+        const count = i === 0 ? 3 : 5;
+        for (let k = 0; k < count; k++) {
+          const frac = k / count;
+          const tuftH = (i === 0 ? 0.065 : 0.08) * s;
+          const tuftGeo = new THREE.SphereGeometry(0.024 * s, 6, 5);
+          tuftGeo.scale(0.42, tuftH / (0.024 * s), 1.65);
+          tuftGeo.translate(0, tuftH * 0.45, 0);
+          const tuft = new THREE.Mesh(tuftGeo, maneMat);
+          const rOff = lerp(neckBaseR, neckTopR, i / 5) * 1.04;
+          tuft.position.set(0, rOff * 0.78 + frac * nDy * 0.92, frac * nDz * 0.92 - rOff * 0.62);
+          tuft.rotation.x = -0.52;
+          b.add(tuft);
+        }
+      }
+
+      const switchGeo = new THREE.ConeGeometry(0.055 * s, 0.34 * s, 7);
+      switchGeo.translate(0, -0.15 * s, 0);
+      const switchMesh = new THREE.Mesh(switchGeo, maneMat);
+      switchMesh.castShadow = true;
+      tail2.add(switchMesh);
+
+      [fl, fr, rl, rr].forEach(leg => {
+        for (const toeSide of [-1, 1]) {
+          const toeGeo = new THREE.SphereGeometry(0.030 * ls, 8, 6);
+          toeGeo.scale(0.72, 0.68, 1.55);
+          const toe = new THREE.Mesh(toeGeo, hoofMat);
+          toe.position.set(toeSide * 0.023 * ls, 0.022 * ls, 0.040 * ls);
+          toe.castShadow = true;
+          leg.ho.add(toe);
+        }
+      });
+
+      bones.forEach(b => {
+        b.userData.restPos = b.position.clone();
+        b.userData.restQuat = b.quaternion.clone();
+      });
+      [
+        [fl.sh, fl.el], [fl.el, fl.ca], [fl.ca, fl.fe], [fl.fe, fl.ho],
+        [fr.sh, fr.el], [fr.el, fr.ca], [fr.ca, fr.fe], [fr.fe, fr.ho],
+        [rl.hi, rl.st], [rl.st, rl.hk], [rl.hk, rl.fe], [rl.fe, rl.ho],
+        [rr.hi, rr.st], [rr.st, rr.hk], [rr.hk, rr.fe], [rr.fe, rr.ho]
+      ].forEach(([parentB, childB]) => {
+        parentB.userData.restChildDir = childB.userData.restPos.clone().normalize();
+      });
+
+      return {
+        group, spec, bones, root, chest, withers, pelvis,
+        necks: [neck0, neck1, neck2, neck3, neck4],
+        head, muzzleTip, tails: [tail0, tail1, tail2], ears,
+        legs: [fl, fr, rl, rr],
+        legMeta: [
+          { type: 'front', upper: fl.sh, mid: fl.el, knee: fl.ca, fetlock: fl.fe, hoof: fl.ho, l1: frontForearm, l2: frontCannon, pastern: frontPastern, poleSign:  1, sideSign:  1 },
+          { type: 'front', upper: fr.sh, mid: fr.el, knee: fr.ca, fetlock: fr.fe, hoof: fr.ho, l1: frontForearm, l2: frontCannon, pastern: frontPastern, poleSign:  1, sideSign: -1 },
+          { type: 'hind',  upper: rl.hi, mid: rl.st, knee: rl.hk, fetlock: rl.fe, hoof: rl.ho, l1: hindGaskin,   l2: hindCannon,  pastern: hindPastern,  poleSign: -1, sideSign:  1 },
+          { type: 'hind',  upper: rr.hi, mid: rr.st, knee: rr.hk, fetlock: rr.fe, hoof: rr.ho, l1: hindGaskin,   l2: hindCannon,  pastern: hindPastern,  poleSign: -1, sideSign: -1 }
+        ]
+      };
+    }
+
+    const MOTHER_SPEC = {
+      scale: 1.0,
+      legThicknessScale: 1.0,
+      torsoLen: 1.64,
+      hipH: 2.02,
+      shoulderH: 2.40,
+      barrelRx: 0.34,
+      barrelRy: 0.49,
+      neckLen: 1.84,
+      neckBaseR: 0.25,
+      neckTopR: 0.105,
+      neckRestPitch: 0.96,
+      headLen: 0.62,
+      headRx: 0.125,
+      headRy: 0.135,
+      eyeRadius: 0.032,
+      earLen: 0.23,
+      ossiconeLen: 0.18,
+      ossiconeSweep: -0.15,
+      shoulderSpread: 0.15,
+      hipSpread: 0.145,
+      frontUpper: 0.56,
+      frontForearm: 0.78,
+      frontCannon: 0.78,
+      frontPastern: 0.16,
+      hindThigh: 0.52,
+      hindGaskin: 0.70,
+      hindCannon: 0.70,
+      hindPastern: 0.16,
+      maneColor: 0x4d2b16,
+      coat: {
+        seed: 17,
+        patchRgbA: [122, 62, 26],
+        patchRgbB: [88, 41, 16],
+        creamRgb:  [226, 203, 162],
+        muzzleRgb: [74, 54, 42],
+        hoofRgb:   [42, 34, 28],
+        cellsU: 11, cellsV: 14, borderWidth: 0.017
+      }
+    };
+
+    const CALF_SPEC = {
+      scale: 0.68,
+      legThicknessScale: 0.66,
+      torsoLen: 0.86,
+      hipH: 1.24,
+      shoulderH: 1.40,
+      barrelRx: 0.22,
+      barrelRy: 0.30,
+      neckLen: 0.66,
+      neckBaseR: 0.155,
+      neckTopR: 0.090,
+      neckRestPitch: 1.02,
+      headLen: 0.39,
+      headRx: 0.104,
+      headRy: 0.112,
+      eyeRadius: 0.030,
+      earLen: 0.205,
+      ossiconeLen: 0.115,
+      ossiconeSweep: -0.34,
+      shoulderSpread: 0.105,
+      hipSpread: 0.10,
+      frontUpper: 0.33,
+      frontForearm: 0.46,
+      frontCannon: 0.46,
+      frontPastern: 0.10,
+      hindThigh: 0.31,
+      hindGaskin: 0.42,
+      hindCannon: 0.42,
+      hindPastern: 0.10,
+      maneColor: 0x5c341b,
+      coat: {
+        seed: 83,
+        patchRgbA: [154, 86, 35],
+        patchRgbB: [118, 59, 22],
+        creamRgb:  [238, 220, 186],
+        muzzleRgb: [82, 62, 48],
+        hoofRgb:   [46, 37, 30],
+        cellsU: 10, cellsV: 13, borderWidth: 0.021
+      }
+    };
+
+    const mother = createGiraffe(MOTHER_SPEC);
+    scene.add(mother.group);
+
+    const calf = createGiraffe(CALF_SPEC);
+    scene.add(calf.group);
+
+    // =========================================================================
+    // 2-BONE ANALYTICAL IK SOLVER (PLANAR SPLAY, ZERO FOOT SLIDING)
+    // =========================================================================
+    const _vA = new THREE.Vector3();
+    const _vB = new THREE.Vector3();
+    const _vC = new THREE.Vector3();
+    const _vDir = new THREE.Vector3();
+    const _vPole = new THREE.Vector3();
+    const _vSide = new THREE.Vector3();
+    const _vPerp = new THREE.Vector3();
+    const _qParentWorld = new THREE.Quaternion();
+    const _qParentInv = new THREE.Quaternion();
+    const _mBasis = new THREE.Matrix4();
+    const _mRest = new THREE.Matrix4();
+    const _qDesiredWorld = new THREE.Quaternion();
+    const _qRestLocal = new THREE.Quaternion();
+
+    function aimBoneWithSide(bone, targetWorldDir, worldSideAxis) {
+      bone.parent.getWorldQuaternion(_qParentWorld);
+      _qParentInv.copy(_qParentWorld).invert();
+
+      const yAxis = targetWorldDir.clone().normalize().negate();
+      const xAxis = worldSideAxis.clone().normalize();
+      const zAxis = new THREE.Vector3().crossVectors(xAxis, yAxis).normalize();
+      xAxis.crossVectors(yAxis, zAxis).normalize();
+      _mBasis.makeBasis(xAxis, yAxis, zAxis);
+      _qDesiredWorld.setFromRotationMatrix(_mBasis);
+
+      const restY = bone.userData.restChildDir.clone().negate();
+      const restX = new THREE.Vector3(1, 0, 0);
+      const restZ = new THREE.Vector3().crossVectors(restX, restY).normalize();
+      restX.crossVectors(restY, restZ).normalize();
+      _mRest.makeBasis(restX, restY, restZ);
+      _qRestLocal.setFromRotationMatrix(_mRest);
+
+      bone.quaternion.copy(_qParentInv).multiply(_qDesiredWorld).multiply(_qRestLocal.invert());
+    }
+
+    function solveLegIK(meta, hoofWorldPos, bodyForward, bodyRight, upperPitch, splayOut, isSwing, swingFrac) {
+      meta.upper.quaternion.copy(meta.upper.userData.restQuat);
+      const qPitch = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), upperPitch);
+      const qOut = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), meta.sideSign * splayOut * 0.36);
+      meta.upper.quaternion.multiply(qOut).multiply(qPitch);
+      meta.upper.updateMatrixWorld(true);
+
+      meta.mid.getWorldPosition(_vA);
+
+      _vC.copy(hoofWorldPos);
+      _vC.y += meta.pastern;
+      _vC.addScaledVector(bodyForward, -0.03);
+
+      _vDir.subVectors(_vC, _vA);
+      let d = _vDir.length();
+      const L1 = meta.l1, L2 = meta.l2;
+      const minD = Math.abs(L1 - L2) + 0.015;
+      const maxD = L1 + L2 - 0.006;
+      d = clamp(d, minD, maxD);
+      _vDir.normalize();
+
+      _vPole.copy(bodyForward).multiplyScalar(meta.poleSign);
+      _vPerp.copy(_vPole).addScaledVector(_vDir, -_vPole.dot(_vDir));
+      if (_vPerp.lengthSq() < 1e-5) {
+        _vPerp.copy(bodyForward).multiplyScalar(meta.poleSign);
+      }
+      _vPerp.normalize();
+
+      const cosA = clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1);
+      const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+
+      _vB.copy(_vA)
+        .addScaledVector(_vDir, L1 * cosA)
+        .addScaledVector(_vPerp, L1 * sinA);
+
+      _vSide.crossVectors(_vPerp, _vDir).multiplyScalar(meta.poleSign).normalize();
+      if (_vSide.dot(bodyRight) < 0) _vSide.negate();
+
+      const dir1 = _vB.clone().sub(_vA).normalize();
+      aimBoneWithSide(meta.mid, dir1, _vSide);
+      meta.mid.updateMatrixWorld(true);
+
+      const dir2 = _vC.clone().sub(_vB).normalize();
+      aimBoneWithSide(meta.knee, dir2, _vSide);
+      meta.knee.updateMatrixWorld(true);
+
+      const hoofDir = new THREE.Vector3(0, -1, 0);
+      if (isSwing) {
+        hoofDir.addScaledVector(bodyForward, -0.35 * Math.sin(Math.PI * swingFrac)).normalize();
+      } else {
+        hoofDir.addScaledVector(bodyForward, 0.14).normalize();
+      }
+      aimBoneWithSide(meta.fetlock, hoofDir, bodyRight);
+    }
+
+    // =========================================================================
+    // CLOSED-LOOP 18s CHOREOGRAPHY & PERIODIC ZERO-SLIDE FOOTSTEP PLANNER
+    // =========================================================================
+    const motherPathCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-8.8, 0, -4.6),
+      new THREE.Vector3(-6.7, 0, -1.7),
+      new THREE.Vector3(-3.88,0,  1.00), // Right at waterhole edge so muzzle dips into open water!
+      new THREE.Vector3(-5.8, 0,  2.65),
+      new THREE.Vector3(-8.2, 0,  0.7),
+      new THREE.Vector3(-9.1, 0, -2.0),
+    ], true, 'centripetal', 0.5);
+
+    // Calf walks behind & offset laterally so both animals stay visually separated on walk-in & walk-away
+    const calfPathCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-9.7, 0, -6.2),
+      new THREE.Vector3(-7.7, 0, -2.8),
+      new THREE.Vector3(-6.2, 0,  0.5),  // Stumble rock zone
+      new THREE.Vector3(-5.8, 0,  2.75), // Standing beside/behind mom
+      new THREE.Vector3(-6.7, 0,  4.2),  // Staggered laterally when walking away
+      new THREE.Vector3(-9.5, 0,  1.8),
+      new THREE.Vector3(-10.2,0, -3.0),
+    ], true, 'centripetal', 0.5);
+
+    const MOTHER_PAUSE_WP = 4.40;
+    const CALF_PAUSE_WP   = 5.40;
+
+    function evalMotherTrajectory(t) {
+      t = wrapTime(t);
+      const uDrink = 2 / 6;
+      let uPath, walkProg;
+      if (t < 5.3) {
+        const s = t / 5.3;
+        const eased = s < 0.8 ? s : lerp(0.8, 1.0, smoothstep(0.8, 1.0, s) * 0.5 + (s - 0.8) / 0.2 * 0.5);
+        uPath = lerp(0, uDrink, eased);
+        walkProg = MOTHER_PAUSE_WP * eased;
+      } else if (t < 12.6) {
+        uPath = uDrink;
+        walkProg = MOTHER_PAUSE_WP;
+      } else {
+        const s = (t - 12.6) / (LOOP_DURATION - 12.6);
+        const eased = s < 0.15 ? smoothstep(0, 0.15, s) * 0.15 : s;
+        uPath = lerp(uDrink, 1.0, eased);
+        walkProg = lerp(MOTHER_PAUSE_WP, 8.0, eased);
+      }
+
+      const pos = motherPathCurve.getPointAt(uPath % 1);
+      const tan = motherPathCurve.getTangentAt(uPath % 1);
+      let yaw = Math.atan2(tan.x, tan.z);
+
+      const drinkYaw = Math.atan2(WATER_CX - pos.x, WATER_CZ - pos.z);
+      let faceWater = 0;
+      if (t >= 4.5 && t <= 13.3) {
+        faceWater = smoothstep(4.5, 5.25, t) * (1.0 - smoothstep(12.35, 13.3, t));
+      }
+      yaw = lerpAngle(yaw, drinkYaw, faceWater);
+
+      const splayAmount = smoothstep(5.4, 6.3, t) * (1.0 - smoothstep(11.75, 12.6, t));
+      const drinkAmount = smoothstep(5.9, 7.0, t) * (1.0 - smoothstep(10.4, 11.9, t));
+
+      return { pos, yaw, walkProg, splayAmount, drinkAmount };
+    }
+
+    function evalCalfTrajectory(t) {
+      t = wrapTime(t);
+      const uStand = 3 / 7;
+      let uPath, walkProg;
+      if (t < 6.4) {
+        const s = t / 6.4;
+        const stumblePause = -0.025 * Math.exp(-Math.pow((t - 4.85) / 0.45, 2));
+        const eased = clamp(s + stumblePause, 0, 1);
+        uPath = lerp(0, uStand, eased);
+        walkProg = CALF_PAUSE_WP * eased;
+      } else if (t < 12.7) {
+        uPath = uStand;
+        walkProg = CALF_PAUSE_WP;
+      } else {
+        const s = (t - 12.7) / (LOOP_DURATION - 12.7);
+        uPath = lerp(uStand, 1.0, s);
+        walkProg = lerp(CALF_PAUSE_WP, 10.0, s);
+      }
+
+      const pos = calfPathCurve.getPointAt(uPath % 1);
+      const tan = calfPathCurve.getTangentAt(uPath % 1);
+      let yaw = Math.atan2(tan.x, tan.z);
+
+      const watchYaw = Math.atan2(0.0 - pos.x, 0.5 - pos.z);
+      const watchBlend = smoothstep(5.8, 6.35, t) * (1.0 - smoothstep(12.3, 13.1, t));
+      yaw = lerpAngle(yaw, watchYaw, watchBlend);
+
+      let stumblePitch = 0, stumbleRoll = 0, stumbleDrop = 0, stumbleNeckWhip = 0;
+      if (t >= 4.35 && t <= 5.85) {
+        const p = (t - 4.35) / 1.50;
+        const trip = Math.sin(Math.pow(p, 0.62) * Math.PI);
+        const recov = Math.sin(p * Math.PI * 2.2) * Math.exp(-p * 2.1);
+        stumblePitch = 0.28 * trip + 0.08 * recov;
+        stumbleRoll  = 0.18 * trip;
+        stumbleDrop  = 0.13 * trip;
+        stumbleNeckWhip = -0.40 * trip + 0.28 * Math.sin(p * Math.PI * 2.0) * (1 - p);
+      }
+
+      const curiousDip = smoothstep(7.8, 8.7, t) * (1.0 - smoothstep(9.6, 10.5, t));
+
+      return { pos, yaw, walkProg, stumblePitch, stumbleRoll, stumbleDrop, stumbleNeckWhip, curiousDip };
+    }
+
+    function buildFootstepTable(evalTraj, giraffe, totalStrides, gaitOffsets, pauseTime, pauseWP) {
+      const N = totalStrides;
+      const swingFracEnd = 0.32;
+      const samples = 900;
+      const progSamples = [];
+      for (let s = 0; s < samples; s++) {
+        const tt = (s / samples) * LOOP_DURATION;
+        progSamples.push({ t: tt, wp: evalTraj(tt).walkProg });
+      }
+
+      function findTimeForWalkProg(targetWP) {
+        targetWP = ((targetWP % N) + N) % N;
+        let bestT = 0, bestDiff = 999;
+        for (let s = 0; s < samples; s++) {
+          const diff = Math.abs(progSamples[s].wp - targetWP);
+          if (diff < bestDiff) { bestDiff = diff; bestT = progSamples[s].t; }
+        }
+        return bestT;
+      }
+
+      const table = [[], [], [], []];
+      const spec = giraffe.spec;
+      const zOffsets = [spec.torsoLen * 0.50, spec.torsoLen * 0.50, -spec.torsoLen * 0.48, -spec.torsoLen * 0.48];
+      const xOffsets = [spec.shoulderSpread, -spec.shoulderSpread, spec.hipSpread, -spec.hipSpread];
+
+      for (let legIdx = 0; legIdx < 4; legIdx++) {
+        for (let k = 0; k < N; k++) {
+          const uPause = pauseWP + gaitOffsets[legIdx];
+          const kPause = Math.floor(uPause) % N;
+          let tMid;
+          if (k === kPause) {
+            tMid = pauseTime;
+          } else {
+            const wpMid = k + 0.62 - gaitOffsets[legIdx];
+            tMid = findTimeForWalkProg(wpMid);
+          }
+          const tr = evalTraj(tMid);
+          const fwdX = Math.sin(tr.yaw), fwdZ = Math.cos(tr.yaw);
+          const rightX = Math.cos(tr.yaw), rightZ = -Math.sin(tr.yaw);
+
+          const wx = tr.pos.x + fwdX * zOffsets[legIdx] + rightX * xOffsets[legIdx];
+          const wz = tr.pos.z + fwdZ * zOffsets[legIdx] + rightZ * xOffsets[legIdx];
+          const wy = getGroundHeight(wx, wz);
+          table[legIdx].push(new THREE.Vector3(wx, wy, wz));
+        }
+      }
+      return { table, N, swingFracEnd, gaitOffsets };
+    }
+
+    const GIRAFFE_PACING = [0.0, 0.50, 0.07, 0.57];
+    const motherSteps = buildFootstepTable(evalMotherTrajectory, mother, 8, GIRAFFE_PACING, 5.35, MOTHER_PAUSE_WP);
+    const calfSteps   = buildFootstepTable(evalCalfTrajectory,   calf,  10, GIRAFFE_PACING, 6.45, CALF_PAUSE_WP);
+
+    function getHoofWorldPos(stepData, legIdx, walkProg, stepHeight, stumbleTripMod = 0) {
+      const { table, N, swingFracEnd, gaitOffsets } = stepData;
+      const u = walkProg + gaitOffsets[legIdx];
+      const kRaw = Math.floor(u);
+      const f = u - kRaw;
+      const kCurr = ((kRaw % N) + N) % N;
+      const kPrev = ((kRaw - 1) % N + N) % N;
+
+      const p0 = table[legIdx][kPrev];
+      const p1 = table[legIdx][kCurr];
+
+      if (f >= swingFracEnd) {
+        return { pos: p1.clone(), isSwing: false, swingFrac: 0 };
+      }
+      const s = f / swingFracEnd;
+      const sSmooth = smoothstep(0, 1, s);
+      const x = lerp(p0.x, p1.x, sSmooth);
+      const z = lerp(p0.z, p1.z, sSmooth);
+      const groundY = getGroundHeight(x, z);
+      const arcY = lerp(p0.y, p1.y, sSmooth) + Math.sin(Math.PI * s) * stepHeight * (1.0 - stumbleTripMod);
+      return { pos: new THREE.Vector3(x, Math.max(arcY, groundY), z), isSwing: true, swingFrac: s };
+    }
+
+    // =========================================================================
+    // WATER DROPLETS SYSTEM (MOTHER LIFTING HEAD)
+    // =========================================================================
+    const DROPLET_COUNT = 26;
+    const dropGeo = new THREE.SphereGeometry(0.022, 8, 8);
+    const dropMat = new THREE.MeshPhysicalMaterial({
+      color: 0xdff2ff,
+      roughness: 0.05,
+      metalness: 0.0,
+      transmission: 0.65,
+      transparent: true,
+      opacity: 0.85
+    });
+    const droplets = [];
+    for (let i = 0; i < DROPLET_COUNT; i++) {
+      const m = new THREE.Mesh(dropGeo, dropMat);
+      m.visible = false;
+      scene.add(m);
+      droplets.push({ mesh: m, active: false, pos: new THREE.Vector3(), vel: new THREE.Vector3() });
+    }
+
+    let prevLoopT = -1;
+    let nextDripTime = 10.6;
+    let nextDrinkRippleTime = 6.9;
+    let dripIdx = 0;
+
+    function resetLoopTriggers() {
+      nextDripTime = 10.65;
+      nextDrinkRippleTime = 6.85;
+      droplets.forEach(d => { d.active = false; d.mesh.visible = false; });
+    }
+
+    function updateDroplets(dt) {
+      for (const d of droplets) {
+        if (!d.active) continue;
+        d.vel.y -= 9.81 * dt;
+        d.pos.addScaledVector(d.vel, dt);
+        d.mesh.position.copy(d.pos);
+        const stretch = 1.0 + clamp(-d.vel.y * 0.25, 0, 1.4);
+        d.mesh.scale.set(0.85, stretch, 0.85);
+
+        if (d.pos.y <= WATER_LEVEL + 0.01) {
+          d.active = false;
+          d.mesh.visible = false;
+          addWaterRipple(d.pos.x, d.pos.z, 0.028, 0.24);
+        }
+      }
+    }
+
+    // =========================================================================
+    // UPDATE GIRAFFE POSE + ANALYTICAL IK + COLLISION GUARD
+    // =========================================================================
+    const _muzzleWorld = new THREE.Vector3();
+
+    function updateMotherPose(t) {
+      const tr = evalMotherTrajectory(t);
+      const spec = mother.spec;
+
+      const fwd = new THREE.Vector3(Math.sin(tr.yaw), 0, Math.cos(tr.yaw));
+      const right = new THREE.Vector3(Math.cos(tr.yaw), 0, -Math.sin(tr.yaw));
+
+      const hooves = [];
+      for (let i = 0; i < 4; i++) {
+        const h = getHoofWorldPos(motherSteps, i, tr.walkProg, 0.26);
+        if (i < 2 && t >= 5.35 && t <= 12.60) {
+          const sideSign = i === 0 ? 1 : -1;
+          const basePos = h.pos.clone();
+          const splayX = basePos.x + right.x * (sideSign * 0.72) + fwd.x * 0.14;
+          const splayZ = basePos.z + right.z * (sideSign * 0.72) + fwd.z * 0.14;
+          const splayPos = new THREE.Vector3(splayX, getGroundHeight(splayX, splayZ), splayZ);
+
+          let outFrac = 0, swing = false, sf = 0;
+          if (i === 0) {
+            if (t < 5.80) { outFrac = smoothstep(5.35, 5.80, t); swing = true; sf = (t - 5.35) / 0.45; }
+            else if (t < 12.15) { outFrac = 1.0; }
+            else { outFrac = 1.0 - smoothstep(12.15, 12.60, t); swing = true; sf = (t - 12.15) / 0.45; }
+          } else {
+            if (t < 5.80) { outFrac = 0; }
+            else if (t < 6.25) { outFrac = smoothstep(5.80, 6.25, t); swing = true; sf = (t - 5.80) / 0.45; }
+            else if (t < 11.75) { outFrac = 1.0; }
+            else if (t < 12.15) { outFrac = 1.0 - smoothstep(11.75, 12.15, t); swing = true; sf = (t - 11.75) / 0.40; }
+            else { outFrac = 0; }
+          }
+          h.pos.lerpVectors(basePos, splayPos, outFrac);
+          h.pos.y = Math.max(getGroundHeight(h.pos.x, h.pos.z), h.pos.y + (swing ? Math.sin(Math.PI * sf) * 0.18 : 0));
+          h.isSwing = swing;
+          h.swingFrac = sf;
+        }
+        hooves.push(h);
+      }
+
+      const frontGroundY = 0.5 * (hooves[0].pos.y + hooves[1].pos.y);
+      const hindGroundY  = 0.5 * (hooves[2].pos.y + hooves[3].pos.y);
+      const avgGroundY   = 0.5 * (frontGroundY + hindGroundY);
+      const slopePitch   = Math.atan2(hindGroundY - frontGroundY, spec.torsoLen);
+
+      const walkBob = tr.drinkAmount < 0.05 ? Math.sin(tr.walkProg * Math.PI * 4) * 0.032 : 0;
+      const crouchDrop = tr.splayAmount * 0.12 + tr.drinkAmount * 0.08;
+
+      mother.group.position.set(tr.pos.x, avgGroundY - crouchDrop + walkBob, tr.pos.z);
+      mother.group.rotation.set(0, tr.yaw, 0);
+
+      const rootY = lerp(spec.hipH, spec.shoulderH, 0.5);
+      mother.root.position.set(0, rootY, 0);
+      mother.root.rotation.set(slopePitch * 0.55 + tr.splayAmount * 0.14 + tr.drinkAmount * 0.20, 0, 0);
+
+      mother.chest.rotation.set(tr.drinkAmount * 0.09, 0, 0);
+      mother.withers.rotation.set(tr.drinkAmount * 0.12, 0, 0);
+
+      const walkSway = Math.sin(tr.walkProg * Math.PI * 2) * 0.045 * (1 - tr.drinkAmount);
+      const sipPulse = tr.drinkAmount > 0.85 ? Math.sin(t * 3.8) * 0.022 : 0;
+      // Distributed smooth arch down to WATER_LEVEL
+      const neckDownPerSeg = tr.drinkAmount * 0.325 + sipPulse;
+      mother.necks.forEach((nb, idx) => {
+        const w = idx === 0 ? 1.15 : (idx === 1 ? 1.05 : 0.94);
+        nb.rotation.set(neckDownPerSeg * w + walkSway * (idx === 0 ? 1 : -0.2), 0, Math.sin(t * 1.4 + idx * 0.3) * 0.012);
+      });
+      mother.head.rotation.set(-tr.drinkAmount * 0.18 + sipPulse * 1.4, 0, 0);
+
+      mother.tails[0].rotation.set(0.15, 0, Math.sin(t * 2.1) * 0.12);
+      mother.tails[1].rotation.set(0.05, 0, Math.sin(t * 2.1 - 0.5) * 0.14);
+      mother.ears[0].rotation.z = -1.15 + Math.sin(t * 3.1) * 0.08;
+      mother.ears[1].rotation.z =  1.15 - Math.cos(t * 2.7) * 0.08;
+
+      mother.group.updateMatrixWorld(true);
+
+      // Clamp muzzle strictly above terrain and right at water surface (never passing through ground!)
+      mother.muzzleTip.getWorldPosition(_muzzleWorld);
+      const minMuzY = Math.max(getGroundHeight(_muzzleWorld.x, _muzzleWorld.z) + 0.025, WATER_LEVEL - 0.01);
+      if (_muzzleWorld.y < minMuzY) {
+        const lift = minMuzY - _muzzleWorld.y;
+        mother.necks[0].rotation.x -= lift * 0.44;
+        mother.group.updateMatrixWorld(true);
+        mother.muzzleTip.getWorldPosition(_muzzleWorld);
+      }
+
+      for (let i = 0; i < 4; i++) {
+        const meta = mother.legMeta[i];
+        const phase = tr.walkProg + GIRAFFE_PACING[i];
+        const stridePitch = Math.sin(phase * Math.PI * 2) * 0.12 * (1 - tr.splayAmount);
+        const splay = i < 2 ? tr.splayAmount : 0;
+        solveLegIK(meta, hooves[i].pos, fwd, right, stridePitch, splay, hooves[i].isSwing, hooves[i].swingFrac);
+      }
+      mother.group.updateMatrixWorld(true);
+      mother.muzzleTip.getWorldPosition(_muzzleWorld);
+
+      return { pos: tr.pos, yaw: tr.yaw, muzzle: _muzzleWorld.clone(), drinkAmount: tr.drinkAmount };
+    }
+
+    function updateCalfPose(t, motherPos) {
+      const tr = evalCalfTrajectory(t);
+      const spec = calf.spec;
+
+      const sepX = tr.pos.x - motherPos.x;
+      const sepZ = tr.pos.z - motherPos.z;
+      const sepD = Math.hypot(sepX, sepZ);
+      const minSep = 1.65;
+      if (sepD < minSep && sepD > 1e-4) {
+        tr.pos.x = motherPos.x + (sepX / sepD) * minSep;
+        tr.pos.z = motherPos.z + (sepZ / sepD) * minSep;
+      }
+
+      const fwd = new THREE.Vector3(Math.sin(tr.yaw), 0, Math.cos(tr.yaw));
+      const right = new THREE.Vector3(Math.cos(tr.yaw), 0, -Math.sin(tr.yaw));
+
+      const hooves = [];
+      for (let i = 0; i < 4; i++) {
+        const tripMod = (i === 1 && t >= 4.4 && t <= 4.9) ? 0.65 : 0;
+        const h = getHoofWorldPos(calfSteps, i, tr.walkProg, 0.19, tripMod);
+        hooves.push(h);
+      }
+
+      const frontGroundY = 0.5 * (hooves[0].pos.y + hooves[1].pos.y);
+      const hindGroundY  = 0.5 * (hooves[2].pos.y + hooves[3].pos.y);
+      const avgGroundY   = 0.5 * (frontGroundY + hindGroundY);
+      const slopePitch   = Math.atan2(hindGroundY - frontGroundY, spec.torsoLen);
+
+      const walkBob = Math.sin(tr.walkProg * Math.PI * 4) * 0.025 * (t < 6.4 || t > 12.7 ? 1 : 0);
+      calf.group.position.set(tr.pos.x, avgGroundY - tr.stumbleDrop + walkBob, tr.pos.z);
+      calf.group.rotation.set(0, tr.yaw, 0);
+
+      const rootY = lerp(spec.hipH, spec.shoulderH, 0.5);
+      calf.root.position.set(0, rootY, 0);
+      calf.root.rotation.set(slopePitch * 0.55 + tr.stumblePitch, 0, tr.stumbleRoll);
+
+      calf.chest.rotation.set(tr.stumblePitch * 0.25, 0, 0);
+      calf.withers.rotation.set(0, 0, 0);
+
+      const neckBob = Math.sin(tr.walkProg * Math.PI * 2) * 0.04;
+      const neckCurio = tr.curiousDip * 0.20;
+      calf.necks.forEach((nb, idx) => {
+        nb.rotation.set(
+          (idx === 0 ? tr.stumbleNeckWhip : tr.stumbleNeckWhip * 0.15) + neckBob * 0.3 + neckCurio,
+          0,
+          tr.stumbleRoll * 0.25
+        );
+      });
+      calf.head.rotation.set(-tr.stumbleNeckWhip * 0.4 + tr.curiousDip * 0.15, Math.sin(t * 0.9) * 0.12, 0);
+
+      calf.tails[0].rotation.set(0.18 + Math.abs(tr.stumblePitch) * 1.4, 0, Math.sin(t * 2.8) * 0.16);
+      calf.tails[1].rotation.set(0.08, 0, Math.sin(t * 2.8 - 0.5) * 0.18);
+      calf.ears[0].rotation.z = -1.15 + Math.sin(t * 4.2) * 0.12;
+      calf.ears[1].rotation.z =  1.15 - Math.cos(t * 3.7) * 0.12;
+
+      calf.group.updateMatrixWorld(true);
+
+      const cMuz = new THREE.Vector3();
+      calf.muzzleTip.getWorldPosition(cMuz);
+      const minCalfMuz = getGroundHeight(cMuz.x, cMuz.z) + 0.05;
+      if (cMuz.y < minCalfMuz) {
+        calf.necks[0].rotation.x -= (minCalfMuz - cMuz.y) * 0.6;
+        calf.group.updateMatrixWorld(true);
+      }
+
+      for (let i = 0; i < 4; i++) {
+        const meta = calf.legMeta[i];
+        const phase = tr.walkProg + GIRAFFE_PACING[i];
+        const stridePitch = Math.sin(phase * Math.PI * 2) * 0.12;
+        solveLegIK(meta, hooves[i].pos, fwd, right, stridePitch, 0, hooves[i].isSwing, hooves[i].swingFrac);
+      }
+      calf.group.updateMatrixWorld(true);
+    }
+
+    // =========================================================================
+    // MAIN ANIMATION LOOP
+    // =========================================================================
+    const urlParams = new URLSearchParams(window.location.search);
+    const fixedT = urlParams.has('t') ? parseFloat(urlParams.get('t')) : null;
+    if (urlParams.has('cam')) {
+      const c = urlParams.get('cam').split(',').map(Number);
+      if (c.length === 3) camera.position.set(c[0], c[1], c[2]);
+    }
+    if (urlParams.has('target')) {
+      const tg = urlParams.get('target').split(',').map(Number);
+      if (tg.length === 3) { controls.target.set(tg[0], tg[1], tg[2]); controls.update(); }
+    }
+
+    const startTime = performance.now();
+    let lastTime = startTime;
+    let simAccum = 0;
+
+    if (fixedT !== null && fixedT >= 7.0 && fixedT <= 14.5) {
+      for (let s = 0; s < 18; s++) {
+        addWaterRipple(-2.15 + Math.sin(s) * 0.12, 0.72 + Math.cos(s) * 0.12, 0.016, 0.25);
+        for (let k = 0; k < 4; k++) stepWaterSimulation();
+      }
+    }
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) * 0.001, 0.05);
+      lastTime = now;
+      const elapsed = (now - startTime) * 0.001;
+      const loopT = fixedT !== null ? wrapTime(fixedT) : wrapTime(elapsed);
+
+      if (prevLoopT > loopT) {
+        resetLoopTriggers();
+      }
+      prevLoopT = loopT;
+
+      const mState = updateMotherPose(loopT);
+      updateCalfPose(loopT, mState.pos);
+
+      if (fixedT === null) {
+        if (mState.drinkAmount > 0.85 && mState.muzzle.y <= WATER_LEVEL + 0.08) {
+          if (loopT >= nextDrinkRippleTime) {
+            addWaterRipple(mState.muzzle.x, mState.muzzle.z, 0.038, 0.32);
+            nextDrinkRippleTime = loopT + 0.36;
+          }
+        }
+        if (loopT >= 10.6 && loopT <= 12.8 && loopT >= nextDripTime) {
+          const d = droplets[dripIdx % DROPLET_COUNT];
+          dripIdx++;
+          d.active = true;
+          d.mesh.visible = true;
+          d.pos.copy(mState.muzzle);
+          d.pos.x += (Math.random() - 0.5) * 0.06;
+          d.pos.z += (Math.random() - 0.5) * 0.06;
+          d.vel.set((Math.random() - 0.5) * 0.12, -0.35, (Math.random() - 0.5) * 0.12);
+          d.mesh.position.copy(d.pos);
+          nextDripTime = loopT + 0.11;
+        }
+        updateDroplets(dt);
+      } else if (fixedT >= 10.7 && fixedT <= 12.9) {
+        for (let k = 0; k < 5; k++) {
+          const d = droplets[k];
+          const fallT = k * 0.11;
+          d.mesh.visible = true;
+          d.mesh.position.set(
+            mState.muzzle.x + Math.sin(k * 2.1) * 0.03,
+            Math.max(WATER_LEVEL + 0.05, mState.muzzle.y - 0.5 * 9.81 * fallT * fallT - 0.35 * fallT),
+            mState.muzzle.z + Math.cos(k * 1.7) * 0.03
+          );
+          d.mesh.scale.set(0.95, 1.5 + k * 0.25, 0.95);
+        }
+      }
+
+      simAccum += dt;
+      while (simAccum >= 1 / 60) {
+        stepWaterSimulation();
+        simAccum -= 1 / 60;
+      }
+      syncWaterGeometry();
+      waterMat.uniforms.uTime.value = elapsed;
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(animate);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
