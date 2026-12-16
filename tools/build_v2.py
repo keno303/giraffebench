@@ -196,6 +196,8 @@ def prompt(de):
 
 
 MODELS = json.loads((ROOT/'tools/waterhole-models.json').read_text())
+# Per-run card notes, e.g. provider trouble before the counted attempt: {folder: {"de": ..., "en": ...}}
+RUN_NOTES = json.loads((ROOT/'tools/v2-run-notes.json').read_text())
 
 
 def memory(model):
@@ -290,6 +292,8 @@ def panel(r, de, hidden):
     if hosts:
         names=', '.join({'cdn.jsdelivr.net':'jsDelivr','unpkg.com':'unpkg'}.get(h,h) for h in hosts)
         notes.append(tr(f'Lädt Three.js über {names}. Internet erforderlich.', f'Loads Three.js via {names}. Internet required.'))
+    if key in RUN_NOTES:
+        notes.append(esc(tr(RUN_NOTES[key]['de'], RUN_NOTES[key]['en'])))
     if cloud and r.get('rbilled') and r.get('tokens_reasoning') in (None,'','0'):
         r=dict(r,tokens_reasoning=r['rbilled'])   # pi logs no reasoning count; OpenRouter's billed figure fills it
     output=r.get('tokens_output')

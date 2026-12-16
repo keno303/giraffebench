@@ -1,0 +1,10 @@
+{
+  "deepseek--deepseek-v4.1-flash-1214-oc": {
+    "de": "Lief über Parasail. Bei DeepInfra brach der Lauf viermal ab: DeepInfra nimmt über OpenRouter keine Anfragen mit mehr als etwa 31 Bildern an, und OpenCode schickt alle bisherigen Bildschirmfotos jedes Mal mit. Gezählt ist nur der Parasail-Lauf.",
+    "en": "Ran on Parasail. On DeepInfra the run failed four times: via OpenRouter, DeepInfra rejects requests with more than about 31 images, and OpenCode resends every earlier screenshot each time. Only the Parasail run is counted."
+  },
+  "google--gemini-4-carbon-pi": {
+    "de": "Lief über Google AI Studio (Flex). Bei Google Vertex brachen lange Antworten mehrfach ab, im normalen AI-Studio-Tarif ist die Ausgabe auf 32 768 Tokens begrenzt. Gezählt ist nur der Flex-Lauf.",
+    "en": "Ran on Google AI Studio (Flex). On Google Vertex long responses were cut off repeatedly, and the standard AI Studio tier caps output at 32,768 tokens. Only the Flex run is counted."
+  }
+}
