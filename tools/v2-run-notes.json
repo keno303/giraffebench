@@ -6,5 +6,21 @@
   "google--gemini-4-carbon-pi": {
     "de": "Lief über Google AI Studio (Flex). Bei Google Vertex brachen lange Antworten mehrfach ab, im normalen AI-Studio-Tarif ist die Ausgabe auf 32 768 Tokens begrenzt. Gezählt ist nur der Flex-Lauf.",
     "en": "Ran on Google AI Studio (Flex). On Google Vertex long responses were cut off repeatedly, and the standard AI Studio tier caps output at 32,768 tokens. Only the Flex run is counted."
+  },
+  "tencent--hy4-flash-pi": {
+    "de": "Tencent erlaubt höchstens 65 536 Ausgabe-Tokens pro Antwort, die anderen Modelle bekamen 128 000.",
+    "en": "Tencent allows at most 65,536 output tokens per response; the other models got 128,000."
+  },
+  "tencent--hy4-flash-oc": {
+    "de": "Tencent erlaubt höchstens 65 536 Ausgabe-Tokens pro Antwort, die anderen Modelle bekamen 128 000.",
+    "en": "Tencent allows at most 65,536 output tokens per response; the other models got 128,000."
+  },
+  "tencent--hy4-oc": {
+    "de": "Tencent erlaubt höchstens 65 536 Ausgabe-Tokens pro Antwort, die anderen Modelle bekamen 128 000.",
+    "en": "Tencent allows at most 65,536 output tokens per response; the other models got 128,000."
+  },
+  "thinkingmachines--inkling-2-small-pi": {
+    "de": "Die Giraffen sind fast durchsichtig, man sieht vor allem ihre Augen.",
+    "en": "The giraffes are almost transparent; mostly their eyes are visible."
   }
 }
