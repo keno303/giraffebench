@@ -71,11 +71,19 @@ var H0='';try{H0=decodeURIComponent(location.hash.slice(1))}catch(e){}
  function dsync(){var ds=g.querySelectorAll('.card:not([hidden]) details.more'),all=ds.length&&[].every.call(ds,function(x){return x.open});dall.textContent=all?dall.dataset.close:dall.dataset.open;dall.setAttribute('aria-pressed',!!all)}
  dall.addEventListener('click',function(){var ds=g.querySelectorAll('details.more'),open=dall.getAttribute('aria-pressed')!=='true';[].forEach.call(ds,function(x){x.open=open});dsync()});
  // open details start at the same height in every card of a row (the notes above them differ in length); closed ones sit at the card bottom again
- function dalign(){var ds=[].filter.call(g.querySelectorAll('.card:not([hidden]) .run:not([hidden]) details.more'),function(d){return d.offsetParent});
+ function dalign(){unpin();var ds=[].filter.call(g.querySelectorAll('.card:not([hidden]) .run:not([hidden]) details.more'),function(d){return d.offsetParent});
   ds.forEach(function(d){d.style.marginTop=d.open?'0px':''});var rows={};
   ds.forEach(function(d){if(!d.open)return;var k=Math.round(d.closest('.run').getBoundingClientRect().top);(rows[k]=rows[k]||[]).push([d,d.getBoundingClientRect().top])});
   Object.keys(rows).forEach(function(k){var r=rows[k],t=Math.max.apply(null,r.map(function(x){return x[1]}));r.forEach(function(x){x[0].style.marginTop=(t-x[1])+'px'})})}
- g.addEventListener('toggle',function(){clearTimeout(dall._t);dall._t=setTimeout(function(){dsync();dalign()},30)},true);
+ // a click on "Details" keeps every summary and "Vergleichen" button of that row where it was: the open card grows downward only
+ function rowOf(c){var t=Math.round(c.getBoundingClientRect().top);return cards.filter(function(x){return !x.hidden&&x.offsetParent&&Math.round(x.getBoundingClientRect().top)===t})}
+ function pinRow(c){var ct;rowOf(c).forEach(function(x){if(x.classList.contains('pinned'))return;ct=x.getBoundingClientRect().top;
+   x.querySelectorAll('.run:not([hidden]) details.more').forEach(function(d){var p=d.previousElementSibling,pb=p?p.getBoundingClientRect().bottom:d.parentElement.getBoundingClientRect().top;d.style.marginTop=Math.max(0,d.getBoundingClientRect().top-pb)+'px'});
+   var b=x.querySelector(':scope>.pick');if(b)b.style.top=(b.getBoundingClientRect().top-ct-x.clientTop)+'px';x.classList.add('pinned')})}
+ function unpin(row){(row||cards).forEach(function(x){if(!x.classList.contains('pinned'))return;x.classList.remove('pinned');var b=x.querySelector(':scope>.pick');if(b)b.style.top='';x.querySelectorAll('details.more').forEach(function(d){d.style.marginTop=''})})}
+ g.addEventListener('click',function(e){var sm=e.target.closest('details.more>summary');if(!sm||document.body.classList.contains('comparing'))return;var d=sm.parentElement,c=d.closest('.card');d._user=1;
+   if(!d.open)pinRow(c);else{var row=rowOf(c);requestAnimationFrame(function(){if(!row.some(function(x){return x.querySelector('details.more[open]')}))unpin(row)})}},true);
+ g.addEventListener('toggle',function(e){var d=e.target;if(!d.matches('details.more'))return;var pc=d.closest('.card');if(d._user||(pc&&pc.classList.contains('pinned'))){d._user=0;clearTimeout(dall._s);dall._s=setTimeout(dsync,30);return}clearTimeout(dall._t);dall._t=setTimeout(function(){dsync();dalign()},30)},true);
  addEventListener('resize',function(){clearTimeout(dall._r);dall._r=setTimeout(dalign,150)});
  [q,fok,fhw,fh,fa,fo,ft,s].forEach(function(el){el.addEventListener('change',function(){setTimeout(dalign,0)})});
  g.addEventListener('click',function(e){if(e.target.closest('.tabs'))setTimeout(dalign,0)});

@@ -397,7 +397,7 @@ header.wrap{padding-block:0}
 #g{padding-top:10px;gap:22px;grid-template-columns:repeat(3,minmax(0,1fr))}
 #g .card{border-radius:15px;scroll-margin-top:12rem}
 #g .shot span{background:#181915df;color:white;font-size:0;width:38px;height:38px;display:grid;place-items:center;padding:0;bottom:12px;right:12px}
-#g .shot span:before{content:"";width:13px;height:15px;background:white;clip-path:polygon(5% 0,100% 50%,5% 100%);margin:0 0 0 3px}
+#g .shot span:before{content:"";position:absolute;left:50%;top:50%;width:13px;height:15px;margin:0;background:white;clip-path:polygon(0 0,100% 50%,0 100%);transform:translate(-40%,-50%)}   /* optical centre of the triangle; the hidden label no longer pushes it up */
 #g .shot:hover span{background:var(--accent)}
 #g .tabs{top:12px;left:12px;border-radius:9px;background:#171816d9;backdrop-filter:none}
 #g .tabs button{border-radius:6px;padding:5px 10px}
@@ -417,7 +417,8 @@ header.wrap{padding-block:0}
 .pick:hover,.pick[aria-pressed=true]{color:var(--accent)}
 .pick:disabled{opacity:.5;cursor:default}
 .card:has(.pick[aria-pressed=true]){outline:2px solid var(--orange)}
-#g .card:has(details[open]){padding-bottom:50px}
+#g .card:not(.pinned):has(details[open]){padding-bottom:50px}
+#g .card.pinned>.pick{bottom:auto}
 #selection{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:9;background:var(--fg);color:var(--bg);display:flex;align-items:center;padding:9px 15px;gap:16px;border-radius:14px;font-size:14px;white-space:nowrap;box-shadow:var(--shadow-h)}
 #selection button{background:none;color:inherit;border:none;font:inherit;font-weight:600;cursor:pointer}
 #selection #compare{background:var(--orange);color:#181511;padding:10px 15px;border-radius:8px}
@@ -591,3 +592,10 @@ body:not(.comparing) #g.parallel .card:not(:has(>.run:not([hidden])~.run:not([hi
 .intro h2:has(.gw):after{content:none}
 .intro h2 .gw{white-space:nowrap}
 .intro h2 .gw:after{content:"";display:inline-block;width:1.16em;height:1.16em;margin-left:.28em;vertical-align:-.1em;background:url(giraffe.svg) center/contain no-repeat}
+/* "Prompt ansehen" stays where it is when the prompt opens: the summary sits at the right edge, level with the headline, and the prompt opens below the text */
+@media(min-width:741px){
+ .intro,.intro:has(details[open]){display:block}
+ .intro>div{padding-right:190px}
+ .intro details>summary{position:absolute;right:0;top:calc(34px + (clamp(32px,3.55vw,50px)*1.13 - 36px)/2)}
+}
+@media(max-width:740px){.intro:has(details[open]){display:block}}
