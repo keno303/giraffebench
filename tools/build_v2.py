@@ -211,7 +211,8 @@ def harness(r):
 
 
 def duration(r):
-    return f'{r["sec"]//60} min {r["sec"]%60:02} s'
+    s=r['sec']   # same as Classic
+    return f'{s} s' if s<120 else f'{round(s/60)} min'
 
 
 def panel(r, de, hidden):
@@ -228,7 +229,7 @@ def panel(r, de, hidden):
         return f'{int(d_)}. {months[int(m)-1]} {y}' if de else f'{months[int(m)-1]} {int(d_)}, {y}'
     def usd(x):
         # Same money format as Classic.
-        v='0' if x==0 else dec(f'{x:.4f}' if x<0.01 else f'{x:.3f}' if x<1 else f'{x:.2f}')
+        v='0' if x==0 else dec(f'{x:.2f}' if x>=0.1 else f'{x:.{1-math.floor(math.log10(x))}f}')   # 2 decimals; below 0.10 two significant digits
         return f'{v} $' if de else f'${v}'
     def row(label, value, wide=False):
         css=' class="wide"' if wide else ''
