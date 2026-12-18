@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title></title>
+<style>
+html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#cfe0ea;}
+canvas{display:block;width:100%;height:100%;}
+</style>
+</head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+"use strict";
+var T_LOOP = 20.0;
+var WATER_Y = -0.32, WATER_R = 2.3, WATER_CX = 0, WATER_CZ = 0;
+
+// ---------- renderer / scene ----------
+var renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+document.body.appendChild(renderer.domElement);
+
+var scene = new THREE.Scene();
+scene.background = new THREE.Color(0xcfe0ea);
+scene.fog = new THREE.Fog(0xcfe0ea, 20, 58);
+
+var camera = new THREE.PerspectiveCamera(50, window.innerWidth/window.innerHeight, 0.1, 200);
+
+var hemi = new THREE.HemisphereLight(0xbdd7ee, 0x9a7f5a, 0.75);
+scene.add(hemi);
+var sun = new THREE.DirectionalLight(0xfff1da, 1.15);
+sun.position.set(9, 13, 5);
+sun.castShadow = true;
+sun.shadow.mapSize.width = 1024;
+sun.shadow.mapSize.height = 1024;
+sun.shadow.camera.left = -13; sun.shadow.camera.right = 13;
+sun.shadow.camera.top = 13; sun.shadow.camera.bottom = -13;
+sun.shadow.camera.far = 40;
+sun.shadow.bias = -0.0005;
+scene.add(sun);
+
+// ---------- terrain math ----------
+function baseNoise(x,z){
+  return 0.32*Math.sin(x*0.42+1.3)*Math.cos(z*0.36-0.6)
+       + 0.16*Math.sin(x*1.15+z*0.75)
+       + 0.08*Math.sin(x*2.3-z*1.7+2.0)
+       + 0.05*Math.sin(x*4.1)*Math.sin(z*3.3);
+}
+function groundHeight(x,z){
+  var dx=x-WATER_CX, dz=z-WATER_CZ;
+  var r=Math.sqrt(dx*dx+dz*dz);
+  var dep = -1.05*Math.exp(-(r*r)/4.2);
+  var rim = 0.14*Math.exp(-Math.pow(r-3.2,2)/1.2);
+  return baseNoise(x,z)+dep+rim;
+}
+function waterDist(x,z){
+  var dx=x-WATER_CX, dz=z-WATER_CZ;
+  return Math.sqrt(dx*dx+dz*dz);
+}
+
+// ---------- ground mesh ----------
+(function buildGround(){
+  var size=64, seg=110;
+  var geo = new THREE.PlaneGeometry(size,size,seg,seg);
+  geo.rotateX(-Math.PI/2);
+  var pos = geo.attributes.position;
+  var colors = new Float32Array(pos.count*3);
+  var cGrass = new THREE.Color(0x7d9b4a), cGrass2 = new THREE.Color(0x9aa854);
+  var cDry = new THREE.Color(0xb59a5e), cMud = new THREE.Color(0x6e5638), cWet = new THREE.Color(0x4e3d28);
+  var tmp = new THREE.Color();
+  for(var i=0;i<pos.count;i++){
+    var x=pos.getX(i), z=pos.getZ(i);
+    var h=groundHeight(x,z);
+    pos.setY(i,h);
+    var r=waterDist(x,z);
+    var n=0.5+0.5*Math.sin(x*2.1+z*1.3)*Math.cos(z*2.7-x*0.8);
+    tmp.copy(cGrass).lerp(cGrass2,n);
+    tmp.lerp(cDry, Math.min(1,Math.max(0,(h-0.25)*1.2)));
+    if(r<4.4){ var m=Math.min(1,(4.4-r)/1.6); tmp.lerp(cMud, m*0.85); }
+    if(r<WATER_R+0.45){ var w=Math.min(1,(WATER_R+0.45-r)/0.7); tmp.lerp(cWet, w); }
+    var shade=0.92+0.08*Math.sin(x*5.0)*Math.sin(z*4.0);
+    colors[i*3]=tmp.r*shade; colors[i*3+1]=tmp.g*shade; colors[i*3+2]=tmp.b*shade;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors,3));
+  geo.computeVertexNormals();
+  var mat=new THREE.MeshStandardMaterial({vertexColors:true, roughness:1.0, metalness:0.0});
+  var m=new THREE.Mesh(geo,mat);
+  m.receiveShadow=true;
+  scene.add(m);
+})();
+
+// ---------- water ----------
+var waterGeo = new THREE.PlaneGeometry(5.2,5.2,44,44);
+waterGeo.rotateX(-Math.PI/2);
+var waterBase = waterGeo.attributes.position.array.slice();
+var waterMesh;
+(function buildWater(){
+  var c=document.createElement('canvas'); c.width=c.height=256;
+  var g=c.getContext('2d');
+  g.clearRect(0,0,256,256);
+  var grd=g.createRadialGradient(128,128,10,128,128,120);
+  grd.addColorStop(0,'#ffffff'); grd.addColorStop(0.94,'#ffffff'); grd.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=grd; g.fillRect(0,0,256,256);
+  var alpha=new THREE.CanvasTexture(c);
+  var mat=new THREE.MeshStandardMaterial({
+    color:0x3d7080, transparent:true, opacity:0.88,
+    roughness:0.12, metalness:0.25, alphaMap:alpha
+  });
+  waterMesh=new THREE.Mesh(waterGeo,mat);
+  waterMesh.position.set(WATER_CX,WATER_Y,WATER_CZ);
+  waterMesh.receiveShadow=true;
+  scene.add(waterMesh);
+})();
+
+// ripple rings pool
+var ripples=[];
+(function(){
+  var geo=new THREE.RingGeometry(0.85,1.0,40);
+  geo.rotateX(-Math.PI/2);
+  for(var i=0;i<26;i++){
+    var mat=new THREE.MeshBasicMaterial({color:0xe8f4f6,transparent:true,opacity:0,depthWrite:false});
+    var m=new THREE.Mesh(geo,mat);
+    m.visible=false;
+    m.position.y=WATER_Y+0.006+i*0.0006;
+    scene.add(m);
+    ripples.push({mesh:m,t0:-99,x:0,z:0,maxR:1,dur:2,amp:1});
+  }
+})();
+var rippleIdx=0;
+function spawnRipple(x,z,maxR,dur,amp){
+  var r=ripples[rippleIdx]; rippleIdx=(rippleIdx+1)%ripples.length;
+  r.t0=simTime; r.x=x; r.z=z; r.maxR=maxR||1.1; r.dur=dur||2.2; r.amp=amp||1;
+  r.mesh.visible=true;
+}
+var activeWaterRipples=[];
+function updateWater(sT){
+  var pos=waterGeo.attributes.position;
+  activeWaterRipples.length=0;
+  for(var k=0;k<ripples.length;k++){
+    var r=ripples[k];
+    var age=sT-r.t0;
+    if(age>=0 && age<r.dur) activeWaterRipples.push(r);
+  }
+  for(var i=0;i<pos.count;i++){
+    var x=waterBase[i*3], z=waterBase[i*3+2];
+    var y=0.018*Math.sin(x*3.1+sT*2.1)+0.016*Math.cos(z*2.6+sT*1.6)+0.010*Math.sin((x+z)*5.0+sT*3.0);
+    for(var j=0;j<activeWaterRipples.length;j++){
+      var rp=activeWaterRipples[j];
+      var dx=x+WATER_CX-rp.x, dz=z+WATER_CZ-rp.z;
+      var d=Math.sqrt(dx*dx+dz*dz);
+      var age2=sT-rp.t0;
+      var rad=age2*1.1+0.05;
+      var band=Math.exp(-Math.pow((d-rad)*4.5,2));
+      y+=0.05*rp.amp*band*Math.cos((d-rad)*14.0)*Math.exp(-age2*1.4)*Math.exp(-d*0.35);
+    }
+    pos.setY(i,y);
+  }
+  pos.needsUpdate=true;
+  waterGeo.computeVertexNormals();
+  for(var q=0;q<ripples.length;q++){
+    var r2=ripples[q];
+    var a=sT-r2.t0;
+    if(a<0||a>r2.dur){ r2.mesh.visible=false; continue; }
+    var f=a/r2.dur;
+    var rad2=0.12+f*r2.maxR;
+    r2.mesh.visible=true;
+    r2.mesh.position.x=r2.x; r2.mesh.position.z=r2.z;
+    r2.mesh.scale.set(rad2,1,rad2);
+    r2.mesh.material.opacity=0.55*(1-f)*r2.amp;
+  }
+}
+
+// ---------- vegetation / rocks ----------
+(function decorate(){
+  function tree(x,z,s){
+    var g=new THREE.Group();
+    var bark=new THREE.MeshStandardMaterial({color:0x6b4a2e,roughness:1});
+    var leaf=new THREE.MeshStandardMaterial({color:0x5c7a35,roughness:1});
+    var trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.12*s,0.22*s,2.6*s,7),bark);
+    trunk.position.y=1.3*s; trunk.rotation.z=0.08; trunk.castShadow=true; g.add(trunk);
+    for(var i=0;i<3;i++){
+      var c=new THREE.Mesh(new THREE.SphereGeometry((1.3-i*0.25)*s,10,7),leaf);
+      c.scale.y=0.42;
+      c.position.set((i-1)*0.9*s,(2.6+i*0.35)*s,(i%2?0.5:-0.4)*s);
+      c.castShadow=true; g.add(c);
+    }
+    g.position.set(x,groundHeight(x,z),z);
+    g.rotation.y=Math.random()*6.28;
+    scene.add(g);
+  }
+  tree(-8.5,-3.5,1.25); tree(6.5,4.5,1.0); tree(-1.5,-8.0,1.4); tree(9,-4,0.85); tree(-9,6,0.9);
+  var rockMat=new THREE.MeshStandardMaterial({color:0x8d8a82,roughness:1});
+  var bushMat=new THREE.MeshStandardMaterial({color:0x667f3a,roughness:1});
+  var spots=[[-4,4.5],[3.5,4.2],[-6,-4],[5,-3.5],[1.5,-5.5],[-3.5,-5],[7,1.5],[-7.5,0.5]];
+  for(var i=0;i<spots.length;i++){
+    var sx=spots[i][0],sz=spots[i][1];
+    if(waterDist(sx,sz)<3.4) continue;
+    if(Math.random()<0.6){
+      var b=new THREE.Mesh(new THREE.IcosahedronGeometry(0.35+Math.random()*0.3,0),bushMat);
+      b.position.set(sx,groundHeight(sx,sz)+0.2,sz);
+      b.scale.y=0.7; b.castShadow=true; scene.add(b);
+    } else {
+      var rk=new THREE.Mesh(new THREE.DodecahedronGeometry(0.25+Math.random()*0.25,0),rockMat);
+      rk.position.set(sx,groundHeight(sx,sz)+0.1,sz);
+      rk.rotation.set(Math.random()*3,Math.random()*3,0); rk.castShadow=true; scene.add(rk);
+    }
+  }
+  // grass tufts
+  var gg=new THREE.ConeGeometry(0.05,0.32,5);
+  var gm=new THREE.MeshStandardMaterial({color:0x7f9a48,roughness:1});
+  var inst=new THREE.InstancedMesh(gg,gm,260);
+  var d=new THREE.Object3D(); var n=0,guard=0;
+  while(n<260&&guard++<3000){
+    var x=(Math.random()-0.5)*26, z=(Math.random()-0.5)*26;
+    if(waterDist(x,z)<2.7) continue;
+    d.position.set(x,groundHeight(x,z)+0.12,z);
+    d.rotation.set((Math.random()-0.5)*0.4,Math.random()*6.28,(Math.random()-0.5)*0.4);
+    var s=0.7+Math.random()*1.1; d.scale.set(s,s*(0.8+Math.random()*0.7),s);
+    d.updateMatrix(); inst.setMatrixAt(n,d.matrix); n++;
+  }
+  inst.count=n;
+  inst.instanceMatrix.needsUpdate=true;
+  scene.add(inst);
+})();
+
+// ---------- coat textures ----------
+function spotTexture(base, spot, count, sMin, sMax, seed){
+  var c=document.createElement('canvas'); c.width=c.height=512;
+  var g=c.getContext('2d');
+  g.fillStyle=base; g.fillRect(0,0,512,512);
+  var rnd=(function(s){return function(){s=(s*16807)%2147483647;return s/2147483647;};})(seed);
+  g.fillStyle=spot;
+  for(var i=0;i<count;i++){
+    var x=rnd()*512,y=rnd()*512;
+    var r=sMin+rnd()*(sMax-sMin);
+    var pts=5+Math.floor(rnd()*3);
+    g.beginPath();
+    for(var k=0;k<=pts;k++){
+      var a=k/pts*Math.PI*2;
+      var rr=r*(0.75+rnd()*0.5);
+      var px=x+Math.cos(a)*rr, py=y+Math.sin(a)*rr*0.85;
+      if(k===0)g.moveTo(px,py); else g.quadraticCurveTo(
+        x+Math.cos(a-0.4)*rr*1.1, y+Math.sin(a-0.4)*rr,
+        px,py);
+    }
+    g.closePath(); g.fill();
+  }
+  var t=new THREE.CanvasTexture(c);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;
+  return t;
+}
+var adultTex=spotTexture('#e3c188','#7c4520',42,26,52,12345);
+var calfTex=spotTexture('#edd09a','#5e3418',70,13,26,777);
+var plainMatAdult=new THREE.MeshStandardMaterial({color:0xe8cda0,roughness:0.9});
+var plainMatCalf=new THREE.MeshStandardMaterial({color:0xf0d8ab,roughness:0.9});
+var hoofMat=new THREE.MeshStandardMaterial({color:0x3a2d22,roughness:0.85});
+var darkMat=new THREE.MeshStandardMaterial({color:0x2e2118,roughness:0.9});
+var eyeMat=new THREE.MeshStandardMaterial({color:0x140e08,roughness:0.25});
+
+// ---------- giraffe factory ----------
+function boneMesh(rTop,rBot,mat){
+  var geo=new THREE.CylinderGeometry(rTop,rBot,1,8);
+  geo.translate(0,0.5,0);
+  var m=new THREE.Mesh(geo,mat);
+  m.castShadow=true;
+  return m;
+}
+var UP=new THREE.Vector3(0,1,0);
+function placeBone(mesh,a,b){
+  var dir=new THREE.Vector3().subVectors(b,a);
+  var len=Math.max(dir.length(),0.001);
+  mesh.position.copy(a);
+  mesh.scale.set(1,len,1);
+  mesh.quaternion.setFromUnitVectors(UP,dir.normalize());
+}
+function buildGiraffe(o){
+  var root=new THREE.Group();
+  scene.add(root);
+  var spotMat=new THREE.MeshStandardMaterial({map:o.tex,roughness:0.9});
+  var plainMat=o.plain;
+  var torso=new THREE.Mesh(new THREE.SphereGeometry(1,18,14),spotMat);
+  torso.scale.set(o.bodyR,o.bodyR*1.02,o.bodyLen/2);
+  torso.castShadow=true;
+  var chest=new THREE.Mesh(new THREE.SphereGeometry(1,14,10),spotMat);
+  chest.scale.set(o.bodyR*0.92,o.bodyR*0.95,o.bodyR*1.1);
+  chest.position.set(0,0.05,o.bodyLen*0.38); chest.castShadow=true;
+  var rump=new THREE.Mesh(new THREE.SphereGeometry(1,14,10),spotMat);
+  rump.scale.set(o.bodyR*0.88,o.bodyR*0.9,o.bodyR*1.05);
+  rump.position.set(0,0.08,-o.bodyLen*0.38); rump.castShadow=true;
+  var belly=new THREE.Mesh(new THREE.SphereGeometry(1,12,8),plainMat);
+  belly.scale.set(o.bodyR*0.8,o.bodyR*0.7,o.bodyLen*0.36);
+  belly.position.set(0,-o.bodyR*0.42,0);
+  var body=new THREE.Group();
+  body.add(torso); body.add(chest); body.add(rump); body.add(belly);
+  root.add(body);
+
+  // neck bones (positioned every frame in root space)
+  var neck1=boneMesh(o.neckR*0.62,o.neckR,spotMat);
+  var neck2=boneMesh(o.neckR*0.45,o.neckR*0.6,spotMat);
+  root.add(neck1); root.add(neck2);
+  var mane1=boneMesh(0.035,0.045,darkMat); mane1.scale.x=0.6;
+  var mane2=boneMesh(0.03,0.035,darkMat); mane2.scale.x=0.6;
+  root.add(mane1); root.add(mane2);
+
+  // head
+  var head=new THREE.Group();
+  root.add(head);
+  var skull=new THREE.Mesh(new THREE.SphereGeometry(o.headR,12,10),spotMat);
+  skull.scale.set(0.85,0.9,1.15); skull.castShadow=true; head.add(skull);
+  var muzA=new THREE.Vector3(0,-0.02,0.10), muzB=new THREE.Vector3(0,-0.09,o.headLen);
+  var muzzle=boneMesh(o.headR*0.45,o.headR*0.62,spotMat);
+  placeBone(muzzle,muzA,muzB); head.add(muzzle);
+  var nose=new THREE.Mesh(new THREE.SphereGeometry(o.headR*0.42,8,6),plainMat);
+  nose.position.copy(muzB); nose.scale.set(1,0.8,0.8); head.add(nose);
+  var ossMat=plainMat;
+  for(var s=-1;s<=1;s+=2){
+    var oss=boneMesh(0.018*o.scale,0.022*o.scale,ossMat);
+    placeBone(oss,new THREE.Vector3(s*0.06*o.scale,0.10*o.scale,-0.03),new THREE.Vector3(s*0.065*o.scale,0.10*o.scale+0.16*o.scale,-0.04));
+    head.add(oss);
+    var knob=new THREE.Mesh(new THREE.SphereGeometry(0.035*o.scale,8,6),darkMat);
+    knob.position.set(s*0.065*o.scale,0.10*o.scale+0.17*o.scale,-0.04); head.add(knob);
+    var ear=new THREE.Mesh(new THREE.ConeGeometry(0.05*o.scale,0.16*o.scale,7),spotMat);
+    ear.position.set(s*0.15*o.scale,0.06*o.scale,-0.02);
+    ear.rotation.z=s*-1.25; ear.scale.z=0.55; ear.castShadow=true; head.add(ear);
+    if(s<0) head.userData.earL=ear; else head.userData.earR=ear;
+  }
+  var eyeGeo=new THREE.SphereGeometry(o.eyeR,8,6);
+  for(var e=-1;e<=1;e+=2){
+    var eye=new THREE.Mesh(eyeGeo,eyeMat);
+    eye.position.set(e*0.105*o.scale,0.03*o.scale,0.10*o.scale);
+    head.add(eye);
+  }
+
+  // tail
+  var tailG=new THREE.Group(); root.add(tailG);
+  var tailSeg=boneMesh(0.025*o.scale,0.035*o.scale,spotMat);
+  tailG.add(tailSeg);
+  var tuft=new THREE.Mesh(new THREE.SphereGeometry(0.06*o.scale,7,6),darkMat);
+  tuft.scale.set(1,1.8,1); tailG.add(tuft);
+
+  // legs
+  var legs=[];
+  var defs=[
+    {front:true, side:-1, off:0.0},
+    {front:true, side:1, off:0.5},
+    {front:false, side:-1, off:0.12},
+    {front:false, side:1, off:0.62}
+  ];
+  for(var i=0;i<4;i++){
+    var d=defs[i];
+    var upper=boneMesh(o.legR*0.75,o.legR,spotMat);
+    var lower=boneMesh(o.legR*0.45,o.legR*0.6,plainMat);
+    var hoof=new THREE.Mesh(new THREE.CylinderGeometry(o.legR*0.85,o.legR*1.0,0.13,9),hoofMat);
+    hoof.castShadow=true;
+    root.add(upper); root.add(lower); root.add(hoof);
+    legs.push({
+      front:d.front, side:d.side, phaseOff:d.off,
+      pivot:new THREE.Vector3(d.side*(o.bodyR*0.62),-0.06,d.front?o.bodyLen*0.36:-o.bodyLen*0.36),
+      upper:upper, lower:lower, hoof:hoof,
+      foot:new THREE.Vector3(), init:false, strideAmt:0
+    });
+  }
+  return {
+    root:root, body:body, head:head, tailG:tailG, tailSeg:tailSeg, tuft:tuft,
+    legs:legs, neck1:neck1, neck2:neck2, mane1:mane1, mane2:mane2,
+    cfg:o, phase:Math.random(),
+    bodyY:o.legLen+o.bodyR*0.9, yaw:0, speed:0,
+    mouth:new THREE.Vector3(), headDir:new THREE.Vector3(0,0,1)
+  };
+}
+
+var mother=buildGiraffe({
+  tex:adultTex, plain:plainMatAdult, scale:1.0,
+  legLen:1.85, bodyLen:2.2, bodyR:0.50, legR:0.115,
+  L1:1.40, L2:1.45, neckR:0.21, headLen:0.52, headR:0.155, eyeR:0.036,
+  headBack:0.42, stride:1.55, lift:0.20
+});
+var calf=buildGiraffe({
+  tex:calfTex, plain:plainMatCalf, scale:0.62,
+  legLen:1.02, bodyLen:1.25, bodyR:0.34, legR:0.075,
+  L1:0.62, L2:0.66, neckR:0.13, headLen:0.42, headR:0.135, eyeR:0.048,
+  headBack:0.36, stride:0.95, lift:0.13
+});
+
+// ---------- walk path (closed loop, arc-length, pauses to drink) ----------
+var curve=new THREE.CatmullRomCurve3([
+  new THREE.Vector3(-5.5,0,2.2),
+  new THREE.Vector3(-2.7,0,1.05),
+  new THREE.Vector3(0.8,0,2.9),
+  new THREE.Vector3(4.2,0,1.2),
+  new THREE.Vector3(4.6,0,-1.8),
+  new THREE.Vector3(1.0,0,-4.2),
+  new THREE.Vector3(-3.0,0,-3.0),
+  new THREE.Vector3(-5.6,0,-0.6)
+],true,'catmullrom',0.6);
+var totalLen=curve.getLength();
+var uDrink=0, bestD=1e9;
+for(var ui=0;ui<600;ui++){
+  var p=curve.getPointAt(ui/600);
+  var dd=(p.x+2.7)*(p.x+2.7)+(p.z-1.05)*(p.z-1.05);
+  if(dd<bestD){bestD=dd;uDrink=ui/600;}
+}
+var sDrink=uDrink*totalLen;
+function ss(x){ x=Math.min(1,Math.max(0,x)); return x*x*(3-2*x); }
+function velRaw(t){
+  if(t<4.0) return 1;
+  if(t<5.0) return 1-ss((t-4.0)/1.0);
+  if(t<9.0) return 0;
+  if(t<10.0) return ss((t-9.0)/1.0);
+  return 1;
+}
+var CN=1200, cum=new Float32Array(CN+1), SCumFix=0;
+(function(){
+  var c=0;
+  for(var i=0;i<=CN;i++){
+    cum[i]=c;
+    c+=velRaw(i/CN*T_LOOP)*(T_LOOP/CN);
+  }
+  SCumFix=c;
+})();
+var spdScale=totalLen/SCumFix;
+function cumAt(t){
+  var f=((t%T_LOOP)+T_LOOP)%T_LOOP/T_LOOP*CN;
+  var i=Math.floor(f), fr=f-i;
+  var a=cum[Math.min(i,CN)], b=cum[Math.min(i+1,CN)];
+  return a+(b-a)*fr;
+}
+var T_ARRIVE=cumAt(4.5);
+function sMother(t){ return sDrink+(cumAt(t)-T_ARRIVE)*spdScale; }
+function speedAt(t){ return velRaw(((t%T_LOOP)+T_LOOP)%T_LOOP)*spdScale; }
+function posOnCurve(s,out){
+  var u=(((s/totalLen)%1)+1)%1;
+  return curve.getPointAt(u,out);
+}
+var _pa=new THREE.Vector3(), _pb=new THREE.Vector3();
+function yawOnCurve(s,prevYaw){
+  posOnCurve(s+0.15,_pa); posOnCurve(s-0.15,_pb);
+  var dx=_pa.x-_pb.x, dz=_pa.z-_pb.z;
+  if(dx*dx+dz*dz<1e-8) return prevYaw;
+  return Math.atan2(dx,dz);
+}
+function angLerp(a,b,f){
+  var d=b-a;
+  while(d>Math.PI)d-=Math.PI*2;
+  while(d<-Math.PI)d+=Math.PI*2;
+  return a+d*f;
+}
+
+// ---------- drips ----------
+var drips=[];
+(function(){
+  var geo=new THREE.SphereGeometry(0.022,6,5);
+  var mat=new THREE.MeshStandardMaterial({color:0x9fd4e0,roughness:0.1,transparent:true,opacity:0.9});
+  for(var i=0;i<36;i++){
+    var m=new THREE.Mesh(geo,mat.clone());
+    m.visible=false; scene.add(m);
+    drips.push({mesh:m,active:false,vx:0,vy:0,vz:0});
+  }
+})();
+var dripAcc=0;
+function spawnDrip(x,y,z){
+  for(var i=0;i<drips.length;i++){
+    if(!drips[i].active){
+      var d=drips[i];
+      d.active=true;
+      d.mesh.visible=true;
+      d.mesh.position.set(x,y,z);
+      d.vx=(Math.random()-0.5)*0.25; d.vy=-0.15-Math.random()*0.2; d.vz=(Math.random()-0.5)*0.25;
+      d.mesh.scale.set(1,1.7,1);
+      return;
+    }
+  }
+}
+function updateDrips(dt,sT){
+  for(var i=0;i<drips.length;i++){
+    var d=drips[i];
+    if(!d.active) continue;
+    d.vy-=9.0*dt;
+    d.mesh.position.x+=d.vx*dt;
+    d.mesh.position.y+=d.vy*dt;
+    d.mesh.position.z+=d.vz*dt;
+    var px=d.mesh.position.x, py=d.mesh.position.y, pz=d.mesh.position.z;
+    var r=waterDist(px,pz);
+    if(r<WATER_R+0.25 && py<=WATER_Y+0.02){
+      spawnRipple(px,pz,0.45,1.2,0.5);
+      d.active=false; d.mesh.visible=false;
+    } else if(r>=WATER_R+0.25 && py<=groundHeight(px,pz)+0.02){
+      d.active=false; d.mesh.visible=false;
+    } else if(py<-2){ d.active=false; d.mesh.visible=false; }
+  }
+}
+
+// ---------- camera orbit (mouse) ----------
+var orb={th:-0.75, ph:1.08, r:10.5, tx:0, ty:1.5, tz:0};
+(function(){
+  var el=renderer.domElement, drag=false, lx=0, ly=0, btn=0;
+  el.addEventListener('mousedown',function(e){drag=true;lx=e.clientX;ly=e.clientY;btn=e.button;});
+  window.addEventListener('mouseup',function(){drag=false;});
+  window.addEventListener('mousemove',function(e){
+    if(!drag) return;
+    var dx=e.clientX-lx, dy=e.clientY-ly; lx=e.clientX; ly=e.clientY;
+    if(btn===2){
+      var s=orb.r*0.0016;
+      var cx=Math.cos(orb.th), sx=Math.sin(orb.th);
+      orb.tx-= (dx*cx)*s; orb.tz-=(dx*-sx)*s;
+      orb.ty+=dy*s*0.6;
+      orb.ty=Math.min(4,Math.max(0.2,orb.ty));
+    } else {
+      orb.th-=dx*0.0052;
+      orb.ph-=dy*0.0042;
+      orb.ph=Math.min(1.45,Math.max(0.25,orb.ph));
+    }
+  });
+  el.addEventListener('wheel',function(e){
+    e.preventDefault();
+    orb.r*= (1+e.deltaY*0.001);
+    orb.r=Math.min(26,Math.max(3.5,orb.r));
+  },{passive:false});
+  el.addEventListener('contextmenu',function(e){e.preventDefault();});
+  el.addEventListener('touchstart',function(e){
+    if(e.touches.length===1){drag=true;lx=e.touches[0].clientX;ly=e.touches[0].clientY;}
+  },{passive:true});
+  el.addEventListener('touchmove',function(e){
+    if(!drag||e.touches.length!==1) return;
+    var dx=e.touches[0].clientX-lx, dy=e.touches[0].clientY-ly;
+    lx=e.touches[0].clientX; ly=e.touches[0].clientY;
+    orb.th-=dx*0.006; orb.ph=Math.min(1.45,Math.max(0.25,orb.ph-dy*0.005));
+  },{passive:true});
+  el.addEventListener('touchend',function(){drag=false;});
+})();
+function updateCamera(){
+  var sp=Math.sin(orb.ph), cp=Math.cos(orb.ph);
+  camera.position.set(
+    orb.tx+orb.r*sp*Math.sin(orb.th),
+    orb.ty+orb.r*cp,
+    orb.tz+orb.r*sp*Math.cos(orb.th)
+  );
+  camera.lookAt(orb.tx,orb.ty,orb.tz);
+}
+
+// ---------- stumble envelopes (calf) ----------
+function stumbleEnv(t){
+  var e=0;
+  var w=[[2.6,3.8],[12.0,13.2]];
+  for(var i=0;i<w.length;i++){
+    if(t>=w[i][0]&&t<=w[i][1]){
+      var f=(t-w[i][0])/(w[i][1]-w[i][0]);
+      e=Math.max(e,Math.sin(f*Math.PI)*Math.sin(f*Math.PI));
+    }
+  }
+  return e;
+}
+function smooth(a,b,x){ var f=Math.min(1,Math.max(0,(x-a)/(b-a))); return f*f*(3-2*f); }
+
+// ---------- giraffe pose update ----------
+var simTime=0;
+var _v1=new THREE.Vector3(),_v2=new THREE.Vector3(),_v3=new THREE.Vector3(),_v4=new THREE.Vector3();
+var _fwd=new THREE.Vector3(),_piv=new THREE.Vector3(),_footW=new THREE.Vector3(),_footL=new THREE.Vector3(),_knee=new THREE.Vector3(),_dir=new THREE.Vector3(),_perp=new THREE.Vector3();
+var _B=new THREE.Vector3(),_T=new THREE.Vector3(),_E=new THREE.Vector3(),_nd=new THREE.Vector3(),_ref=new THREE.Vector3(),_HP=new THREE.Vector3();
+var _mouthL=new THREE.Vector3(), _q=new THREE.Quaternion(), _e=new THREE.Euler();
+
+function solveLimbKnee(P,T,L1,L2,bendZ,out){
+  _dir.subVectors(T,P);
+  var d=_dir.length();
+  d=Math.min(d,(L1+L2)*0.999);
+  d=Math.max(d,Math.abs(L1-L2)+0.02);
+  _dir.normalize();
+  var x=(L1*L1-L2*L2+d*d)/(2*d);
+  var h=Math.sqrt(Math.max(L1*L1-x*x,0.0001));
+  _perp.set(0,0,bendZ);
+  var dot=_perp.dot(_dir);
+  _perp.addScaledVector(_dir,-dot);
+  if(_perp.lengthSq()<1e-6) _perp.set(0,1,0);
+  _perp.normalize();
+  out.copy(P).addScaledVector(_dir,x).addScaledVector(_perp,h);
+  return d;
+}
+
+function updateGiraffe(G, rootX, rootZ, yaw, speed, dt, sT, opts){
+  opts=opts||{};
+  var cfg=G.cfg;
+  G.yaw=yaw; G.speed=speed;
+  G.root.position.set(rootX,0,rootZ);
+  G.root.rotation.set(0,yaw,0);
+  G.root.updateMatrixWorld(true);
+
+  var drink=opts.drink||0;
+  var stumble=opts.stumble||0;
+  var strideAmt=Math.min(1,speed/0.55);
+  if(speed<0.03) strideAmt=0;
+
+  var gRoot=groundHeight(rootX,rootZ);
+  var bobA=0.035*Math.min(1,speed)*Math.sin(G.phase*Math.PI*4);
+  var drop=drink*0.85* (G===mother?1:0) + stumble*0.20;
+  var bodyY=gRoot+cfg.legLen+cfg.bodyR*0.9+bobA-drop;
+  var minY=gRoot+cfg.legLen*0.55;
+  if(bodyY<minY)bodyY=minY;
+  var prevY=G.bodyY||bodyY;
+  bodyY=prevY+(bodyY-prevY)*Math.min(1,dt*7);
+  G.bodyY=bodyY;
+
+  var bodyPitch=0.02*Math.min(1,speed)*Math.sin(G.phase*Math.PI*4+1.2)
+    + drink*0.10*(G===mother?1:0) + stumble*0.16;
+  var bodyRoll=0.02*Math.min(1,speed)*Math.sin(G.phase*Math.PI*2);
+  var bodyShiftF=stumble*0.30;
+  G.body.position.set(0,bodyY,bodyShiftF);
+  G.body.rotation.set(bodyPitch,0,bodyRoll);
+
+  G.phase=(G.phase+dt*speed/Math.max(cfg.stride,0.01))%1;
+
+  var cp=Math.cos(bodyPitch), sp=Math.sin(bodyPitch);
+  function pivotRoot(off,out){
+    var y=off.y*cp-off.z*sp, z=off.y*sp+off.z*cp;
+    out.set(off.x,bodyY+y,bodyShiftF+z);
+    return out;
+  }
+
+  // feet
+  var stanceFrac=0.62;
+  for(var li=0;li<4;li++){
+    var L=G.legs[li];
+    L.strideAmt+=(strideAmt-L.strideAmt)*Math.min(1,dt*5);
+    pivotRoot(L.pivot,_piv);
+    var fz=0.05;
+    var lat=L.side*(cfg.bodyR*0.62);
+    if(G===mother&&drink>0&&L.front){
+      fz+=0.30*drink; lat+=L.side*0.30*drink;
+    }
+    // neutral stance in root space; stance travel matches body speed so planted hooves do not slide
+    var nx=lat, nz=_piv.z+(L.front? fz : -0.02);
+    var pp=(G.phase+L.phaseOff)%1;
+    var S=cfg.stride*L.strideAmt*(L.front?1:0.92)*(1-0.65*stumble*(L.front?1:0.3));
+    var half=S*0.5*stanceFrac;
+    var off=0, lift=0;
+    if(L.strideAmt>0.003){
+      if(pp<stanceFrac){ off=half*(1-2*pp/stanceFrac); }
+      else{
+        var q=(pp-stanceFrac)/(1-stanceFrac);
+        off=half*(-1+2*(q-Math.sin(q*Math.PI*2)/(Math.PI*2)));
+        lift=cfg.lift*Math.sin(q*Math.PI);
+      }
+    }
+    var fx=nx, fz2=nz+off;
+    // to world for ground height
+    _footL.set(fx,0,fz2);
+    _footW.copy(_footL).applyMatrix4(G.root.matrixWorld);
+    var gy=groundHeight(_footW.x,_footW.z);
+    _footW.y=gy+lift;
+    _footL.copy(_footW).applyMatrix4(G.root.matrixWorld.clone().invert());
+    _footL.y=gy+lift;
+    L.foot.copy(_footL);
+    if(L.foot.y<-1.2)L.foot.y=-1.2;
+    // IK (root-local)
+    var L1=cfg.legLen*0.52, L2=cfg.legLen*0.52;
+    solveLimbKnee(_piv,L.foot,L1,L2,-1,_knee);
+    if(_knee.y<0.12)_knee.y=0.12;
+    placeBone(L.upper,_piv,_knee);
+    placeBone(L.lower,_knee,L.foot);
+    L.hoof.position.set(L.foot.x,L.foot.y+0.055,L.foot.z);
+    L.hoof.rotation.set(0,0,0);
+  }
+
+  // ---- neck ----
+  var neckOff=new THREE.Vector3(0,cfg.bodyR*0.75,cfg.bodyLen*0.44);
+  var y0=neckOff.y*cp-neckOff.z*sp, z0=neckOff.y*sp+neckOff.z*cp;
+  _B.set(neckOff.x,bodyY+y0,bodyShiftF+z0);
+  // head target in root space
+  if(opts.headTarget){ _T.copy(opts.headTarget); }
+  else{
+    _T.set(0,bodyY+y0+(cfg.L1+cfg.L2)*0.88,bodyShiftF+z0+0.55);
+  }
+  solveLimbKnee(_B,_T,cfg.L1,cfg.L2,1,_E); // bow forward; _T is the mouth target
+  _nd.subVectors(_T,_E);
+  if(_nd.lengthSq()<1e-8)_nd.set(0,1,0);
+  _nd.normalize();
+  _HP.copy(_T).addScaledVector(_nd,-cfg.headBack);
+  placeBone(G.neck1,_B,_E);
+  placeBone(G.neck2,_E,_HP);
+  // mane along top of neck
+  _v2.copy(_B); _v2.y+=cfg.neckR*0.8; _v3.copy(_E); _v3.y+=cfg.neckR*0.7;
+  placeBone(G.mane1,_v2,_v3);
+  _v2.copy(_E); _v2.y+=cfg.neckR*0.6; _v3.copy(_HP); _v3.y+=0.05;
+  placeBone(G.mane2,_v2,_v3);
+
+  // head orientation
+  G.head.position.copy(_HP);
+  var lookYaw=opts.lookYaw||0;
+  _e.set(Math.asin(Math.min(1,Math.max(-1,-_nd.y)))+(opts.headPitch||0),lookYaw,0,'YXZ');
+  G.head.quaternion.setFromEuler(_e);
+  G.head.updateMatrix();
+  G.headDir.copy(_nd);
+  _mouthL.set(0,-0.09,cfg.headLen+0.03).applyMatrix4(G.head.matrix);
+  G.mouth.copy(_mouthL).applyMatrix4(G.root.matrixWorld);
+
+  // tail
+  G.tailG.position.set(0,bodyY+cfg.bodyR*0.75,bodyShiftF-cfg.bodyLen*0.48);
+  G.tailG.rotation.set(0.5+0.12*Math.sin(sT*1.7+G.phase*6),0,0.35*Math.sin(sT*2.3));
+  placeBone(G.tailSeg,new THREE.Vector3(0,0,0),new THREE.Vector3(0,-0.55*cfg.scale-0.25,0));
+  G.tuft.position.set(0,-0.60*cfg.scale-0.28,0.02);
+
+  // ears flick
+  var fl=Math.sin(sT*6.3)>0.985?0.5:0;
+  var fl2=Math.sin(sT*5.1+2)>0.985?0.5:0;
+  if(G.head.userData.earL){G.head.userData.earL.rotation.x=-fl;G.head.userData.earR.rotation.x=-fl2;}
+}
+
+var motherMouthContact=false;
+var rippleTimer=0;
+
+function motherDrinkAmount(t){
+  return smooth(4.6,5.6,t)*(1-smooth(8.8,9.8,t));
+}
+
+// ---------- main loop ----------
+var clock=new THREE.Clock();
+var first=true;
+function animate(){
+  requestAnimationFrame(animate);
+  var rawDt=Math.min(clock.getDelta(),0.05);
+  var wallT=clock.elapsedTime;
+  var t=wallT%T_LOOP;
+  simTime+=rawDt;
+  var sT=simTime;
+
+  // mother on path
+  var sM=sMother(t);
+  var spdM=speedAt(t);
+  var mPos=posOnCurve(sM,new THREE.Vector3());
+  var travelYaw=yawOnCurve(sM,mother.yaw||0);
+  var drink=motherDrinkAmount(t);
+  var yawWater=Math.atan2(WATER_CX-mPos.x,WATER_CZ-mPos.z);
+  var wantYaw=(drink>0.02||spdM<0.12)?yawWater:travelYaw;
+  var prevYaw=(typeof mother.yaw==='number')?mother.yaw:travelYaw;
+  var mYaw=angLerp(prevYaw,wantYaw,Math.min(1,rawDt*(drink>0.02?2.2:5)));
+  // keep out of water
+  var mr=waterDist(mPos.x,mPos.z);
+  if(mr<3.45){ var k=3.45/(mr||0.01); mPos.x=WATER_CX+(mPos.x-WATER_CX)*k; mPos.z=WATER_CZ+(mPos.z-WATER_CZ)*k; }
+
+  // mother head target: water point when drinking, else up
+  var mHead=new THREE.Vector3();
+  if(drink>0.001){
+    var dx=WATER_CX-mPos.x, dz=WATER_CZ-mPos.z;
+    var dl=Math.sqrt(dx*dx+dz*dz)||1;
+    var reach=1.90;
+    var tx2=mPos.x+dx/dl*reach, tz2=mPos.z+dz/dl*reach;
+    // root-local: subtract root pos (yaw handled by converting world->root local)
+    _v4.set(tx2-mPos.x,0,tz2-mPos.z);
+    var cy=Math.cos(-mYaw), sy=Math.sin(-mYaw);
+    var lx=_v4.x*cy-_v4.z*sy, lz=_v4.x*sy+_v4.z*cy;
+    mHead.set(lx,WATER_Y+0.04,lz);
+    // blend from rest pose by drink amount
+    var restY=(mother.bodyY||2.4)+2.3, restZ=1.6;
+    mHead.y=mHead.y*drink+restY*(1-drink);
+    mHead.x=mHead.x*drink+0*(1-drink);
+    mHead.z=mHead.z*drink+restZ*(1-drink);
+  } else {
+    var ry=(mother.bodyY||2.4)+2.3;
+    mHead.set(0,ry,1.6);
+    mHead.y+=0.06*Math.sin(sT*1.3);
+    mHead.x+=0.15*Math.sin(sT*0.5);
+  }
+
+  updateGiraffe(mother,mPos.x,mPos.z,mYaw,spdM,rawDt,sT,{
+    drink:drink, headTarget:mHead,
+    headPitch:drink*0.35, lookYaw:0.1*Math.sin(sT*0.4)
+  });
+
+  // water contact ripples
+  motherMouthContact=false;
+  var myR=waterDist(mother.mouth.x,mother.mouth.z);
+  if(mother.mouth.y<WATER_Y+0.20 && myR<WATER_R+0.3 && drink>0.4){
+    motherMouthContact=true;
+    rippleTimer-=rawDt;
+    if(rippleTimer<=0){
+      spawnRipple(mother.mouth.x,mother.mouth.z,1.2,2.4,1.0);
+      rippleTimer=0.38;
+    }
+  }
+  // drips while lifting head
+  if(t>8.5&&t<10.8){
+    dripAcc+=rawDt*11;
+    while(dripAcc>=1){
+      dripAcc-=1;
+      spawnDrip(
+        mother.mouth.x+(Math.random()-0.5)*0.1,
+        mother.mouth.y-0.05,
+        mother.mouth.z+(Math.random()-0.5)*0.1);
+    }
+  } else dripAcc=0;
+
+  // calf follows with delay
+  var tC=t-1.7;
+  var sC=sMother(tC);
+  var spdC=speedAt(tC);
+  var cPos=posOnCurve(sC,new THREE.Vector3());
+  var cYaw=yawOnCurve(sC,calf.yaw||0);
+  // lateral offset so it walks beside the trail
+  var ox=Math.cos(cYaw)*0.85, oz=-Math.sin(cYaw)*0.85;
+  cPos.x+=ox; cPos.z+=oz;
+  var cr=waterDist(cPos.x,cPos.z);
+  if(cr<3.10){ var k2=3.10/(cr||0.01); cPos.x=WATER_CX+(cPos.x-WATER_CX)*k2; cPos.z=WATER_CZ+(cPos.z-WATER_CZ)*k2; }
+  // never pass through mother
+  var ddx=cPos.x-mPos.x, ddz=cPos.z-mPos.z;
+  var dd=Math.sqrt(ddx*ddx+ddz*ddz);
+  if(dd<2.1&&dd>0.001){
+    var push=(2.1-dd);
+    cPos.x+=ddx/dd*push; cPos.z+=ddz/dd*push;
+  }
+  var st=stumbleEnv(t);
+  // calf head: watch mother when she drinks, else forward; dip when stumbling
+  var cHead=new THREE.Vector3();
+  var toMumW=new THREE.Vector3().subVectors(mother.mouth,cPos);
+  var lookM=Math.min(1,drink*1.2+0.3);
+  var baseY=(calf.bodyY||1.5)+0.95;
+  cHead.set(0.1,baseY+0.1*Math.sin(sT*1.7),1.0);
+  if(lookM>0){
+    _v4.set(toMumW.x,0,toMumW.z);
+    var cy2=Math.cos(-cYaw), sy2=Math.sin(-cYaw);
+    var llx=_v4.x*cy2-_v4.z*sy2, llz=_v4.x*sy2+_v4.z*cy2;
+    var L=Math.sqrt(llx*llx+llz*llz)||1;
+    var want=new THREE.Vector3(llx/L*1.0,baseY+0.25,llz/L*1.0+0.3);
+    cHead.lerp(want,Math.min(1,lookM)*0.7);
+  }
+  cHead.y-=st*0.45; cHead.z+=st*0.35;
+  var lookYawC=0;
+  if(drink>0.3){
+    var angToM=Math.atan2(toMumW.x,toMumW.z);
+    var rel=angToM-cYaw;
+    while(rel>Math.PI)rel-=Math.PI*2;
+    while(rel<-Math.PI)rel+=Math.PI*2;
+    lookYawC=Math.min(0.7,Math.max(-0.7,rel));
+  } else lookYawC=0.25*Math.sin(sT*0.6);
+  updateGiraffe(calf,cPos.x,cPos.z,cYaw,spdC,rawDt,sT,{
+    drink:0, stumble:st, headTarget:cHead, lookYaw:lookYawC,
+    headPitch:st*0.3
+  });
+
+  updateDrips(rawDt,sT);
+  updateWater(sT);
+  updateCamera();
+  renderer.render(scene,camera);
+}
+
+window.addEventListener('resize',function(){
+  camera.aspect=window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth,window.innerHeight);
+});
+
+animate();
+})();
+</script>
+</body>
+</html>

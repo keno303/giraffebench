@@ -22,5 +22,13 @@
   "thinkingmachines--inkling-2-small-pi": {
     "de": "Die Giraffen sind fast durchsichtig, man sieht vor allem ihre Augen.",
     "en": "The giraffes are almost transparent; mostly their eyes are visible."
+  },
+  "z-ai--glm-5.4-oc": {
+    "de": "Erst der zweite Versuch kam durch. Im ersten brach der Z.ai-Server die Antworten immer wieder ab, bis der Lauf ohne Szene endete. Gezählt ist nur der zweite Versuch.",
+    "en": "Only the second attempt got through. In the first, the Z.ai server kept cutting off responses until the run ended without a scene. Only the second attempt is counted."
+  },
+  "tencent--hy4-pi": {
+    "de": "Tencent erlaubt höchstens 65 536 Ausgabe-Tokens pro Antwort, die anderen Modelle bekamen 128 000.",
+    "en": "Tencent allows at most 65,536 output tokens per response; the other models got 128,000."
   }
 }
