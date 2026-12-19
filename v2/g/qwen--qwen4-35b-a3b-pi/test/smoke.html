@@ -1,0 +1,12 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%}canvas{display:block}</style></head>
+<body><script src="../three.min.js"></script><script>
+try{
+const r=new THREE.WebGLRenderer({antialias:true});r.setSize(640,400);document.body.appendChild(r.domElement);
+const s=new THREE.Scene();s.background=new THREE.Color(0x88bbee);
+const c=new THREE.PerspectiveCamera(50,640/400,0.1,100);c.position.set(3,3,4);c.lookAt(0,0,0);
+const m=new THREE.Mesh(new THREE.SphereGeometry(1,32,16),new THREE.MeshStandardMaterial({color:0xcc8844}));s.add(m);
+s.add(new THREE.DirectionalLight(0xffffff,1.2));s.add(new THREE.HemisphereLight(0xbfd8ff,0x8a7a5a,0.6));
+r.render(s,c);
+window.__smoke={ok:true,webgl2:r.capabilities.isWebGL2,rev:THREE.REVISION};
+}catch(e){window.__smoke={ok:false,err:String(e)};}
+</script></body></html>

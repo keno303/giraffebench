@@ -1,34 +1,38 @@
 {
-  "deepseek--deepseek-v4.1-flash-1214-oc": {
-    "de": "Lief über Parasail. Bei DeepInfra brach der Lauf viermal ab: DeepInfra nimmt über OpenRouter keine Anfragen mit mehr als etwa 31 Bildern an, und OpenCode schickt alle bisherigen Bildschirmfotos jedes Mal mit. Gezählt ist nur der Parasail-Lauf.",
-    "en": "Ran on Parasail. On DeepInfra the run failed four times: via OpenRouter, DeepInfra rejects requests with more than about 31 images, and OpenCode resends every earlier screenshot each time. Only the Parasail run is counted."
-  },
-  "google--gemini-4-carbon-pi": {
-    "de": "Lief über Google AI Studio (Flex). Bei Google Vertex brachen lange Antworten mehrfach ab, im normalen AI-Studio-Tarif ist die Ausgabe auf 32 768 Tokens begrenzt. Gezählt ist nur der Flex-Lauf.",
-    "en": "Ran on Google AI Studio (Flex). On Google Vertex long responses were cut off repeatedly, and the standard AI Studio tier caps output at 32,768 tokens. Only the Flex run is counted."
-  },
-  "tencent--hy4-flash-pi": {
-    "de": "Tencent erlaubt höchstens 65 536 Ausgabe-Tokens pro Antwort, die anderen Modelle bekamen 128 000.",
-    "en": "Tencent allows at most 65,536 output tokens per response; the other models got 128,000."
-  },
-  "tencent--hy4-flash-oc": {
-    "de": "Tencent erlaubt höchstens 65 536 Ausgabe-Tokens pro Antwort, die anderen Modelle bekamen 128 000.",
-    "en": "Tencent allows at most 65,536 output tokens per response; the other models got 128,000."
-  },
-  "tencent--hy4-oc": {
-    "de": "Tencent erlaubt höchstens 65 536 Ausgabe-Tokens pro Antwort, die anderen Modelle bekamen 128 000.",
-    "en": "Tencent allows at most 65,536 output tokens per response; the other models got 128,000."
-  },
-  "thinkingmachines--inkling-2-small-pi": {
-    "de": "Die Giraffen sind fast durchsichtig, man sieht vor allem ihre Augen.",
-    "en": "The giraffes are almost transparent; mostly their eyes are visible."
-  },
-  "z-ai--glm-5.4-oc": {
-    "de": "Erst der zweite Versuch kam durch. Im ersten brach der Z.ai-Server die Antworten immer wieder ab, bis der Lauf ohne Szene endete. Gezählt ist nur der zweite Versuch.",
-    "en": "Only the second attempt got through. In the first, the Z.ai server kept cutting off responses until the run ended without a scene. Only the second attempt is counted."
-  },
-  "tencent--hy4-pi": {
-    "de": "Tencent erlaubt höchstens 65 536 Ausgabe-Tokens pro Antwort, die anderen Modelle bekamen 128 000.",
-    "en": "Tencent allows at most 65,536 output tokens per response; the other models got 128,000."
-  }
+ "deepseek--deepseek-v4.1-flash-1214-oc": {
+  "de": "Lief über Parasail. Bei DeepInfra brach der Lauf viermal ab: DeepInfra nimmt über OpenRouter keine Anfragen mit mehr als etwa 31 Bildern an, und OpenCode schickt alle bisherigen Bildschirmfotos jedes Mal mit. Gezählt ist nur der Parasail-Lauf.",
+  "en": "Ran on Parasail. On DeepInfra the run failed four times: via OpenRouter, DeepInfra rejects requests with more than about 31 images, and OpenCode resends every earlier screenshot each time. Only the Parasail run is counted."
+ },
+ "google--gemini-4-carbon-pi": {
+  "de": "Lief über Google AI Studio (Flex). Bei Google Vertex brachen lange Antworten mehrfach ab, im normalen AI-Studio-Tarif ist die Ausgabe auf 32 768 Tokens begrenzt. Gezählt ist nur der Flex-Lauf.",
+  "en": "Ran on Google AI Studio (Flex). On Google Vertex long responses were cut off repeatedly, and the standard AI Studio tier caps output at 32,768 tokens. Only the Flex run is counted."
+ },
+ "tencent--hy4-flash-pi": {
+  "de": "Tencent erlaubt höchstens 65 536 Ausgabe-Tokens pro Antwort, die anderen Modelle bekamen 128 000.",
+  "en": "Tencent allows at most 65,536 output tokens per response; the other models got 128,000."
+ },
+ "tencent--hy4-flash-oc": {
+  "de": "Tencent erlaubt höchstens 65 536 Ausgabe-Tokens pro Antwort, die anderen Modelle bekamen 128 000.",
+  "en": "Tencent allows at most 65,536 output tokens per response; the other models got 128,000."
+ },
+ "tencent--hy4-oc": {
+  "de": "Tencent erlaubt höchstens 65 536 Ausgabe-Tokens pro Antwort, die anderen Modelle bekamen 128 000.",
+  "en": "Tencent allows at most 65,536 output tokens per response; the other models got 128,000."
+ },
+ "thinkingmachines--inkling-2-small-pi": {
+  "de": "Die Giraffen sind fast durchsichtig, man sieht vor allem ihre Augen.",
+  "en": "The giraffes are almost transparent; mostly their eyes are visible."
+ },
+ "z-ai--glm-5.4-oc": {
+  "de": "Erst der zweite Versuch kam durch. Im ersten brach der Z.ai-Server die Antworten immer wieder ab, bis der Lauf ohne Szene endete. Gezählt ist nur der zweite Versuch.",
+  "en": "Only the second attempt got through. In the first, the Z.ai server kept cutting off responses until the run ended without a scene. Only the second attempt is counted."
+ },
+ "tencent--hy4-pi": {
+  "de": "Tencent erlaubt höchstens 65 536 Ausgabe-Tokens pro Antwort, die anderen Modelle bekamen 128 000.",
+  "en": "Tencent allows at most 65,536 output tokens per response; the other models got 128,000."
+ },
+ "google--gemini-helium-pi": {
+  "de": "Lief über Google AI Studio (Flex). Google erlaubt höchstens 65 536 Ausgabe-Tokens pro Antwort, die anderen Modelle bekamen 128 000.",
+  "en": "Ran on Google AI Studio (Flex). Google allows at most 65,536 output tokens per response; the other models got 128,000."
+ }
 }
