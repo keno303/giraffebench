@@ -34,5 +34,41 @@
  "google--gemini-helium-pi": {
   "de": "Lief über Google AI Studio (Flex). Google erlaubt höchstens 65 536 Ausgabe-Tokens pro Antwort, die anderen Modelle bekamen 128 000.",
   "en": "Ran on Google AI Studio (Flex). Google allows at most 65,536 output tokens per response; the other models got 128,000."
+ },
+ "muse-glimmer-1.5-30b-pi": {
+  "de": "Nur Text: Die verwendete llama.cpp-Version kann den Bild-Encoder von Muse Glimmer 1.5 noch nicht laden, das Modell konnte seine Screenshots also nicht ansehen. Lief mit dem DFlash-Drafter für spekulatives Dekodieren.",
+  "en": "Text only: the llama.cpp version used cannot load the image encoder of Muse Glimmer 1.5 yet, so the model could not look at its screenshots. Ran with the DFlash drafter for speculative decoding."
+ },
+ "muse-glimmer-1.5-30b-oc": {
+  "de": "Nur Text: Die verwendete llama.cpp-Version kann den Bild-Encoder von Muse Glimmer 1.5 noch nicht laden, das Modell konnte seine Screenshots also nicht ansehen. Lief mit dem DFlash-Drafter für spekulatives Dekodieren.",
+  "en": "Text only: the llama.cpp version used cannot load the image encoder of Muse Glimmer 1.5 yet, so the model could not look at its screenshots. Ran with the DFlash drafter for speculative decoding."
+ },
+ "inkling-2-mini-sq-20-pi": {
+  "de": "Erst der dritte Versuch hat geklappt. In den ersten beiden suchte das Modell mit find / auf der ganzen Festplatte nach Three.js und kam damit nicht weiter.",
+  "en": "Only the third attempt worked. In the first two the model searched the whole disk for Three.js with find / and got stuck there."
+ },
+ "inkling-2-mini-sq-20-oc": {
+  "de": "Die Szene war nach gut 8 Minuten fertig. Danach testete das Modell weiter, bis der Lauf nach 40 Minuten ohne Änderung beendet wurde; die Zeit zählt bis dahin.",
+  "en": "The scene was done after about 8 minutes. The model kept testing until the run was stopped after 40 minutes without changes; the time counts up to that point."
+ },
+ "cyankiwi--gemma-4-12B-it-AWQ-INT4-pi": {
+  "de": "Zweiter Versuch. Im ersten schrieb das Modell keine index.html.",
+  "en": "Second attempt. In the first the model wrote no index.html."
+ },
+ "gemma4-26b-oc": {
+  "de": "Nur ein grüner Platzhalter-Boden, keine Giraffe und kein Wasserloch.",
+  "en": "Only a green placeholder floor, no giraffe and no waterhole."
+ },
+ "cyankiwi--Qwen3.5-9B-AWQ-4bit-pi": {
+  "de": "Die Seite friert den Browser nach wenigen Sekunden ein: Die Animationsschleife verdoppelt sich mit jedem Bild und baut jedes Mal neues Gelände.",
+  "en": "The page freezes the browser within seconds: the animation loop doubles with every frame and builds new terrain each time."
+ },
+ "Jackrong--Qwopus3.6-27B-v2-MTP-GGUF-Q4_K_M-pi": {
+  "de": "Das Modell dachte, bis die Ausgabegrenze von 65 536 Tokens erreicht war, und schrieb keine Datei.",
+  "en": "The model kept thinking until it hit the 65,536-token output limit and wrote no file."
+ },
+ "unsloth--Qwen3.6-27B-MTP-GGUF-UD-Q4_K_XL-pi": {
+  "de": "JavaScript-Fehler (n3 is not defined), die Szene bleibt schwarz.",
+  "en": "JavaScript error (n3 is not defined), the scene stays black."
  }
 }

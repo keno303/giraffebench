@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Giraffe at Waterhole</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #87CEEB; }
+        canvas { display: block; }
+    </style>
+</head>
+<body>
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87CEEB);
+        scene.fog = new THREE.Fog(0x87CEEB, 10, 100);
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(20, 15, 30);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        document.body.appendChild(renderer.domElement);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+
+        const sunLight = new THREE.DirectionalLight(0xfff5e1, 1.2);
+        sunLight.position.set(50, 50, 20);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.width = 2048;
+        sunLight.shadow.mapSize.height = 2048;
+        scene.add(sunLight);
+
+        const groundGeo = new THREE.PlaneGeometry(100, 100, 50, 50);
+        const pos = groundGeo.attributes.position.array;
+        for (let i = 0; i < pos.length; i += 3) {
+            pos[i + 1] = Math.sin(pos[i] * 0.1) * Math.cos(pos[i+1] * 0.1) * 1.5;
+        }
+        groundGeo.computeVertexNormals();
+        const groundMat = new THREE.MeshStandardMaterial({ 
+            color: 0x5d4037, 
+            roughness: 0.9,
+            metalness: 0.1
+        });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        const waterGeo = new THREE.CircleGeometry(8, 32);
+        const waterMat = new THREE.MeshStandardMaterial({ 
+            color: 0x1e90ff, 
+            transparent: true, 
+            opacity: 0.8,
+            roughness: 0.1
+        });
+        const water = new THREE.Mesh(waterGeo, waterMat);
+        water.rotation.x = -Math.PI / 2;
+        water.position.set(0, 0.1, 0);
+        water.receiveShadow = true;
+        scene.add(water);
+
+        function createGiraffe(isCalf) {
+            const group = new THREE.Group();
+            const scale = isCalf ? 0.65 : 1.0;
+            
+            const bodyMat = new THREE.MeshStandardMaterial({ color: 0x8B4513 });
+            const spotMat = new THREE.MeshStandardMaterial({ color: 0x3d2b1f });
+
+            const body = new THREE.Mesh(new THREE.CapsuleGeometry(1.5 * scale, 4 * scale, 8, 16), bodyMat);
+            body.rotation.x = Math.PI / 2;
+            body.position.y = 4 * scale;
+            body.castShadow = true;
+            body.receiveShadow = true;
+            group.add(body);
+
+            for(let i=0; i<15; i++) {
+                const s = new THREE.Mesh(new THREE.SphereGeometry(0.5 * scale, 8, 8), spotMat);
+                s.position.set(Math.random()*2.5-1.25, 3*scale + Math.random()*3*scale, Math.random()*2.5-1.25);
+                s.scale.set(1.8, 1.8, 0.6);
+                body.add(s);
+            }
+
+            const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.8 * scale, 0.6 * scale, 6 * scale, 12), bodyMat);
+            neck.position.set(0, 7 * scale, 0.5 * scale);
+            neck.rotation.x = -Math.PI / 4;
+            neck.castShadow = true;
+            group.add(neck);
+
+            const head = new THREE.Mesh(new THREE.BoxGeometry(1.5 * scale, 1.2 * scale, 1.5 * scale), bodyMat);
+            head.position.set(0, 11.5 * scale, 1.5 * scale);
+            head.rotation.x = -Math.PI/8;
+            head.castShadow = true;
+            group.add(head);
+
+            const legGeo = new THREE.CylinderGeometry(0.3 * scale, 0.3 * scale, 5 * scale, 8);
+            const legs = [];
+            for (let i = 0; i < 4; i++) {
+                const leg = new THREE.Mesh(legGeo, bodyMat);
+                leg.position.set(i < 2 ? 1.2 * scale : -1.2 * scale, 2 * scale, i % 2 === 0 ? 0.8 * scale : -0.8 * scale);
+                leg.castShadow = true;
+                group.add(leg);
+                legs.push(leg);
+            }
+
+            group.userData = {
+                legs: legs,
+                neck: neck,
+                head: head,
+                isCalf: isCalf,
+                baseScale: scale
+            };
+            
+            return group;
+        }
+
+        const mother = createGiraffe(false);
+        const calf = createGiraffe(true);
+
+        scene.add(mother);
+        scene.add(calf);
+
+        let clock = new THREE.Clock();
+        let state = 0; 
+        let stateTime = 0;
+        let calfStumble = false;
+        let stumbleTimer = 0;
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = clock.getDelta();
+            stateTime += delta;
+
+            if (stateTime > 20) stateTime = 0;
+            state = Math.floor(stateTime / 7) % 3;
+
+            if (state === 0) { 
+                mother.position.z += 0.06;
+                mother.rotation.y = 0;
+                mother.userData.legs.forEach((l, i) => {
+                    l.rotation.x = Math.sin(Date.now() * 0.01 + i) * 0.6;
+                });
+            } else if (state === 1) { 
+                mother.position.z = 0;
+                mother.rotation.y = 0;
+                mother.userData.neck.rotation.x = -Math.PI/2;
+                mother.userData.head.rotation.x = Math.PI/2;
+                water.scale.set(1 + Math.sin(Date.now() * 0.05) * 0.03, 1, 1 + Math.sin(Date.now() * 0.05) * 0.03);
+                if (Math.sin(Date.now() * 0.01) > 0.9) {
+                    mother.userData.head.rotation.y = Math.sin(Date.now() * 0.02) * 0.2;
+                }
+            } else { 
+                mother.position.z -= 0.06;
+                mother.rotation.y = Math.PI;
+                mother.userData.legs.forEach((l, i) => {
+                    l.rotation.x = Math.sin(Date.now() * 0.01 + i) * 0.6;
+                });
+            }
+
+            let targetPos = new THREE.Vector3();
+            targetPos.copy(mother.position);
+            targetPos.z += 4;
+
+            const dist = calf.position.distanceTo(targetPos);
+            if (dist > 1.5) {
+                calf.position.lerp(targetPos, 0.02);
+                calf.rotation.y = Math.atan2(targetPos.x - calf.position.x, targetPos.z - calf.position.z);
+                
+                if (state === 1 && !calfStumble && Math.random() < 0.01) {
+                    calfStumble = true;
+                    stumbleTimer = 1.5; 
+                }
+                
+                if (calfStumble) {
+                    calf.rotation.x = Math.sin(Date.now() * 0.5) * 0.4;
+                    calf.position.y = Math.sin(Date.now() * 0.5) * 0.3;
+                    stumbleTimer -= delta;
+                    if (stumbleTimer <= 0) {
+                        calfStumble = false;
+                        calf.rotation.x = 0;
+                        calf.position.y = 0;
+                    }
+                } else {
+                    calf.userData.legs.forEach((l, i) => {
+                        l.rotation.x = Math.sin(Date.now() * 0.01 + i) * 0.5;
+                    });
+                }
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>

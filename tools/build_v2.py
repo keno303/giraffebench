@@ -275,8 +275,10 @@ def panel(r, de, hidden):
         files=''
         for f in model['files']:
             label=esc(f['path'].split('/')[-1])
-            files+=f'<li><a href="https://huggingface.co/{esc(model["repo"])}/blob/main/{esc(f["path"])}">{label}</a> · {dec(round(f["size"]/1e9,1))} GB<code>{f["sha256"]}</code></li>'
-        info+=row(tr('Modelldatei','Model file'),esc(model['repo'])+f'<details class="hashes"><summary>GGUF · SHA256</summary><ul class="hash">{files}</ul></details>')
+            # a file may name its own URL (Ollama registry) instead of the Hugging Face repo
+            url=f.get('url') or f'https://huggingface.co/{model["repo"]}/blob/main/{f["path"]}'
+            files+=f'<li><a href="{esc(url)}">{label}</a> · {dec(round(f["size"]/1e9,1))} GB<code>{f["sha256"]}</code></li>'
+        info+=row(tr('Modelldatei','Model file'),esc(model.get('source',model['repo']))+f'<details class="hashes"><summary>{esc(model.get("format","GGUF"))} · SHA256</summary><ul class="hash">{files}</ul></details>')
         info+=row(tr('Erschienen','Released'),day(model['date']))
     info+=row(tr('Testsystem','Test system'),runtime)
     info+=row('Harness',esc(harness(r)))
@@ -324,8 +326,9 @@ def panel(r, de, hidden):
             url='https://openrouter.ai/'+rates['id']
             estimate=dec(round(price,4))+' USD'
             info+=row(tr('OpenRouter (theoretisch, Tarife wie in Classic)','OpenRouter (hypothetical, Classic rates)'),f'{estimate} · <a href="{url}">{rates["id"]}</a>',True)
-        wh=model['watts']*r['sec']/3600
-        info+=row(tr('Strom (Schätzung)','Electricity (estimate)'),f'{round(wh)} Wh · {dec(round(wh*.0373,1))} ct ({model["watts"]} W × {duration(r)}, {dec(0.373)} €/kWh)',True)
+        if model.get('watts'):   # no figure for systems whose power draw was not measured (Olares)
+          wh=model['watts']*r['sec']/3600
+          info+=row(tr('Strom (Schätzung)','Electricity (estimate)'),f'{round(wh)} Wh · {dec(round(wh*.0373,1))} ct ({model["watts"]} W × {duration(r)}, {dec(0.373)} €/kWh)',True)
     kv=''.join(f'<div><span>{label}</span><b>{value}</b></div>' for label,value in stats)
     text=''.join(f'<p class="note">{line}</p>' for line in notes)
     extra=[cloud['vendor'],cloud['or_id'],'cloud openrouter','open weights' if cloud['hf'] else 'closed'] if cloud else []
