@@ -70,5 +70,9 @@
  "unsloth--Qwen3.6-27B-MTP-GGUF-UD-Q4_K_XL-pi": {
   "de": "JavaScript-Fehler (n3 is not defined), die Szene bleibt schwarz.",
   "en": "JavaScript error (n3 is not defined), the scene stays black."
+ },
+ "google--gemini-helium-oc": {
+  "de": "Lief über Google AI Studio (Flex). Google erlaubt höchstens 65 536 Ausgabe-Tokens pro Antwort, die anderen Modelle bekamen 128 000.",
+  "en": "Ran on Google AI Studio (Flex). Google allows at most 65,536 output tokens per response; the other models got 128,000."
  }
 }
