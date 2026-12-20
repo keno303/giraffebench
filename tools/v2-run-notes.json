@@ -118,5 +118,21 @@
  "qwen3.8-flash-next-iq3_s-oc": {
   "de": "Zweiter Versuch. Im ersten zeigte die Szene nichts.",
   "en": "Second attempt. In the first the scene showed nothing."
+ },
+ "meta--muse-glimmer-1.5-pi": {
+  "de": "Lief bei Inworld, weil Meta das Modell über OpenRouter nicht selbst anbietet. Lokal lief dasselbe Modell auf dem Olares-Server in 4 Bit.",
+  "en": "Ran at Inworld because Meta does not serve the model itself on OpenRouter. The same model also ran locally on the Olares server at 4 bits."
+ },
+ "meta--muse-glimmer-1.5-oc": {
+  "de": "Lief bei Inworld, weil Meta das Modell über OpenRouter nicht selbst anbietet. Lokal lief dasselbe Modell auf dem Olares-Server in 4 Bit.",
+  "en": "Ran at Inworld because Meta does not serve the model itself on OpenRouter. The same model also ran locally on the Olares server at 4 bits."
+ },
+ "recursive--flint-v1.1_free-pi": {
+  "de": "Kostenlose Variante bei Recursive, dem Hersteller. Die Szene bleibt schwarz: Im Bild ist nichts zu sehen, obwohl kein Fehler gemeldet wird.",
+  "en": "Free variant at Recursive, the maker. The scene stays black: nothing shows up, although no error is reported."
+ },
+ "recursive--flint-v1.1_free-oc": {
+  "de": "Kostenlose Variante bei Recursive, dem Hersteller.",
+  "en": "Free variant at Recursive, the maker."
  }
 }

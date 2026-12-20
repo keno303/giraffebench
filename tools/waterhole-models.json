@@ -53,5 +53,7 @@
   "minimax--minimax-m4": {"date": "2026-12-03", "cloud": {"vendor": "MiniMax", "or_id": "minimax/minimax-m4", "created": "2026-12-03", "hf": null, "prompt": 8e-07, "completion": 3.1e-06, "cache": 5e-08}},
   "stepfun--step-5": {"date": "2026-11-30", "cloud": {"vendor": "StepFun", "or_id": "stepfun/step-5", "created": "2026-11-30", "hf": null, "prompt": 1e-06, "completion": 2.7e-06, "cache": 1e-07}},
   "anthropic--claude-sonnet-5.5": {"date": "2026-09-28", "cloud": {"vendor": "Anthropic", "or_id": "anthropic/claude-sonnet-5.5", "created": "2026-09-28", "hf": null, "prompt": 2e-06, "completion": 1e-05, "cache": 1e-07}},
-  "mistralai--mistral-large-4-0": {"date": "2026-10-06", "cloud": {"vendor": "Mistral", "or_id": "mistralai/mistral-large-4-0", "created": "2026-10-06", "hf": "mistralai/Mistral-Large-4-1T-A52B", "prompt": 7e-07, "completion": 2.1e-06, "cache": 7e-08}}
+  "mistralai--mistral-large-4-0": {"date": "2026-10-06", "cloud": {"vendor": "Mistral", "or_id": "mistralai/mistral-large-4-0", "created": "2026-10-06", "hf": "mistralai/Mistral-Large-4-1T-A52B", "prompt": 7e-07, "completion": 2.1e-06, "cache": 7e-08}},
+  "meta--muse-glimmer-1.5": {"date": "2026-12-18", "cloud": {"vendor": "Meta", "or_id": "meta/muse-glimmer-1.5", "created": "2026-12-18", "hf": "meta-models/Muse-Glimmer-1.5-30B", "prompt": 3e-07, "completion": 1.2e-06, "cache": 4e-08}},
+  "recursive--flint-v1.1_free": {"date": "2026-12-02", "cloud": {"vendor": "Recursive", "or_id": "recursive/flint-v1.1:free", "created": "2026-12-02", "hf": "RecursiveSI/flint-v1.1", "prompt": 0, "completion": 0, "cache": 0}}
 }
