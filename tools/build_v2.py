@@ -351,7 +351,7 @@ def panel(r, de, hidden):
 def gallery(lang, runs):
     de=lang=='de'
     # .gw keeps the last word and the pixel giraffe together on narrow screens
-    title='2.0-Prompt <span class="gw">(komplexer)</span>' if de else '2.0 prompt <span class="gw">(more complex)</span>'
+    title='GiraffeBench <span class="gw">2.0</span>'
     intro=('Welches LLM programmiert die überzeugendste Giraffe in Three.js? (Jetzt mit Kalb am Wasserloch!)' if de else
            'Which LLM builds the most convincing giraffe in Three.js? (Now with a calf at the waterhole!)')
     show= 'Prompt ansehen' if de else 'View prompt'
