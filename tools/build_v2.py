@@ -19,6 +19,13 @@ PROMPT = (OUT / 'prompt.txt').read_text().strip()
 HARNESSES = {'pi': 'pi', 'oc': 'OpenCode'}
 PAGES = {'de': ('de.html', 'duell.html', 'methodik.html', 'rangliste'),
          'en': ('index.html', 'duel.html', 'methodology.html', 'ranking')}
+# Since 20 Dec 2026 the 1.0 galleries live at v1.html / v1-de.html; index.html and de.html in the root forward to 2.0.
+CLASSIC = {'de': 'v1-de.html', 'en': 'v1.html'}
+
+
+def unclassic(text):
+    # Markup copied from a 1.0 page must point at the 2.0 gallery again.
+    return text.replace('v1-de.html', 'de.html').replace('v1.html', 'index.html')
 esc = lambda value: html.escape(str(value), quote=True)
 
 
@@ -122,6 +129,8 @@ def switch(page, target, classic):
     # Classic's ranking is an anchor on the duel page. Preserve that destination.
     label = ('2.0' if classic else '1.0')
     prefix = 'v2/' if classic else '../'
+    if not classic:
+        target = {'index.html': CLASSIC['en'], 'de.html': CLASSIC['de']}.get(target, target)
     link = f'<a class="edition" href="{prefix}{target}" aria-label="GiraffeBench {label}">{label}</a>'
     page = re.sub(r'<a class="edition"[^>]*>.*?</a>', '', page)
     if classic:
@@ -172,8 +181,8 @@ def shell(lang, index, content):
     links = [home,duel,method,duel+'#'+anchor]
     nav = ''.join('<a href="'+links[i]+'"'+(' aria-current="page"' if index==i else '')+'>'+title[i]+'</a>' for i in [0,1,3,2])
     langs = ''.join('<a hreflang="'+l+'" href="'+PAGES[l][index]+'"'+(' aria-current="page"' if l==lang else '')+'>'+l.upper()+'</a>' for l in ['en','de'])
-    origin = (ROOT / home).read_text()
-    footer = '<footer class="wrap">'+origin[origin.index('<p class="flinks">'):origin.index('</footer>')]+'</footer>'
+    origin = (ROOT / CLASSIC[lang]).read_text()
+    footer = '<footer class="wrap">'+unclassic(origin[origin.index('<p class="flinks">'):origin.index('</footer>')])+'</footer>'
     page = f'''<!doctype html>
 <html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 {metadata(lang,index)}
@@ -349,7 +358,7 @@ def gallery(lang, runs):
     page=f'''<div class="wrap"><section class="intro"><div><h2>{title}</h2><p>{intro}</p></div>
 <details><summary><code aria-hidden="true">&gt;_</code> {show}</summary><div class="prompt">{prompt(de)}</div></details></section></div>'''
     # Share Classic’s controls and dialogs, but never copy its run measurements.
-    classic=(ROOT/PAGES[lang][0]).read_text()
+    classic=unclassic((ROOT/CLASSIC[lang]).read_text())
     controls=classic[classic.index('<div class="bar">'):classic.index('<article class="card"')]
     controls=controls.replace('Giraffe works','Scene starts').replace("Doesn't work","Doesn't start")
     controls=controls.replace('Giraffe läuft','Szene startet').replace('Läuft nicht','Startet nicht')
@@ -429,7 +438,7 @@ def duel_page(lang, live):
 <a href="../{duel}#{anchor}">{tr('Rangliste von 1.0 ansehen','View the 1.0 ranking')}</a></section></main>'''
     # Reuse the production duel UI, but bind it only to the independent v2 Worker.
     original=(ROOT/duel).read_text()
-    body=original[original.index('<div id="du"'):original.index('</main>')]
+    body=unclassic(original[original.index('<div id="du"'):original.index('</main>')])
     body=re.sub('data-api="[^"]+"', 'data-api="https://giraffen-duell-v2.ct3003.workers.dev"', body)
     body=body.replace('localhost:8787','localhost:8788')
     body=body.replace('/* the ranking is public, so a local preview shows the live one too */','')
@@ -538,14 +547,14 @@ def main():
         for index, content in enumerate([gallery(lang,runs),duel_page(lang,args.live_duel),info]):
             name=PAGES[lang][index]
             (OUT/name).write_text(shell(lang,index,content))
-        for filename,target in [(home,home),(method,method),(duel,duel),('quant-vergleich.html' if de else 'quants.html',home)]:
+        for filename,target in [(CLASSIC[lang],home),(method,method),(duel,duel),('quant-vergleich.html' if de else 'quants.html',home)]:
             p=ROOT/filename
             page=switch(p.read_text(),target,True)
             if filename==duel and 'src="edition.js' not in page:
                 page=page.replace('</body>','<script src="edition.js"></script></body>')
             if p.read_text()!=page:
                 p.write_text(page)
-    paths = ['', 'de.html', 'methodology.html', 'methodik.html', 'quants.html', 'quant-vergleich.html', 'duel.html', 'duell.html']
+    paths = ['v1.html', 'v1-de.html', 'methodology.html', 'methodik.html', 'quants.html', 'quant-vergleich.html', 'duel.html', 'duell.html']
     paths.extend('v2/'+('' if name=='index.html' else name) for pages in PAGES.values() for name in pages[:3])
     entries = ''.join(f'<url><loc>https://giraffebench.net/{path}</loc></url>\n' for path in paths)
     (ROOT/'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+entries+'</urlset>\n')

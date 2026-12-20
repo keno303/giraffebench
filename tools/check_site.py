@@ -62,6 +62,10 @@ for directory in (ROOT, ROOT/'v2'):
         if path.name == 'embed.html':
             page.check(page.meta.get('robots')=='noindex','embed must be noindex')
             continue
+        if directory == ROOT and path.name in ('index.html', 'de.html'):
+            # Since 20 Dec 2026 these only forward to 2.0 (and old #run-/#m- links to v1).
+            page.check(page.meta.get('robots')=='noindex' and 'location.replace' in path.read_text(), 'expected a forwarding page')
+            continue
         text = path.read_text()
         title = re.findall('<title>(.*?)</title>', text)
         page.check(len(title)==1, 'expected a single title')
@@ -77,7 +81,7 @@ for directory in (ROOT, ROOT/'v2'):
         page.check(page.runs <= catalog.keys(), 'embed missing from catalog')
         if directory != ROOT:
             page.check(not re.search('Prüfliste|checklist|giraffen-duell[.]ct3003', text, re.I), 'obsolete UI or Classic service')
-        if path.name in ('de.html','index.html'):
+        if path.name in ('de.html','index.html','v1.html','v1-de.html'):
             page.check(len(page.runs)==text.count('data-ok="1"'), 'missing embed button')
             print(path.relative_to(ROOT), text.count('class="card"'), 'cards,',text.count('class="run"'),'runs,',len(page.runs),'playable')
 
@@ -94,7 +98,7 @@ for path, page in pages.items():
             page.check(target in pages and pages[target].languages==page.languages, 'nonreciprocal '+href)
         if ref.fragment and target in pages and '=' not in ref.fragment:
             page.check(unquote(ref.fragment) in pages[target].ids, 'missing anchor '+href)
-if len(locations)!=len(pages)-2 or any(count!=1 for count in titles.values()):
+if len(locations)!=len(pages)-4 or any(count!=1 for count in titles.values()):
     errors.add('Unexpected sitemap size or duplicate titles')
 if errors:
     raise SystemExit('\n'.join(sorted(errors)))

@@ -599,3 +599,6 @@ body:not(.comparing) #g.parallel .card:not(:has(>.run:not([hidden])~.run:not([hi
  .intro details>summary{position:absolute;right:0;top:calc(34px + (clamp(32px,3.55vw,50px)*1.13 - 36px)/2)}
 }
 @media(max-width:740px){.intro:has(details[open]){display:block}}
+/* 1.0 is frozen: a notice above the header of every 1.0 page */
+.v1note{margin:0;padding:.7rem 16px;text-align:center;background:var(--chip);border-bottom:1px solid var(--line);color:var(--fg);font-size:.95rem;line-height:1.4}
+.v1note a{color:var(--accent);font-weight:600;white-space:nowrap;margin-left:.35rem}
