@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Giraffe at the Waterhole</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#87b5d6;}
+  canvas{display:block;}
+</style>
+</head>
+<body>
+<script src="three.min.js"></script>
+<script src="OrbitControls.js"></script>
+<script>
+(function(){
+'use strict';
+
+// ---------- renderer / scene ----------
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9ec7e0);
+scene.fog = new THREE.Fog(0xa8cbe0, 40, 110);
+
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth/window.innerHeight, 0.1, 300);
+camera.position.set(11, 7, 13);
+
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 2.2, 0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 5;
+controls.maxDistance = 45;
+controls.maxPolarAngle = Math.PI*0.49;
+
+const hemi = new THREE.HemisphereLight(0xcfe3f5, 0x6b5a3e, 0.75);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff2dd, 1.15);
+sun.position.set(14, 22, 9);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.left=-25; sun.shadow.camera.right=25;
+sun.shadow.camera.top=25; sun.shadow.camera.bottom=-25;
+sun.shadow.camera.far=70;
+sun.shadow.bias = -0.0005;
+scene.add(sun);
+
+// ---------- ground ----------
+function noise2(x,z){
+  return Math.sin(x*0.45+1.7)*Math.cos(z*0.38+0.6)*0.55
+       + Math.sin(x*1.15+z*0.9+2.1)*0.28
+       + Math.cos(x*2.2-z*1.6+0.4)*0.12;
+}
+const WATER = {x:0, z:0, r:3.1, depth:1.05, level:-0.28};
+function groundH(x,z){
+  let h = noise2(x,z);
+  const d = Math.hypot(x-WATER.x, z-WATER.z);
+  const t = Math.min(1, Math.max(0, (WATER.r*1.9 - d)/(WATER.r*1.4)));
+  h -= WATER.depth * t*t*(3-2*t);
+  return h;
+}
+const groundGeo = new THREE.PlaneGeometry(90,90,110,110);
+groundGeo.rotateX(-Math.PI/2);
+{
+  const p = groundGeo.attributes.position;
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i), z=p.getZ(i);
+    p.setY(i, groundH(x,z));
+  }
+  groundGeo.computeVertexNormals();
+}
+// sandy-grass texture
+function groundTexture(){
+  const c=document.createElement('canvas'); c.width=c.height=512;
+  const g=c.getContext('2d');
+  g.fillStyle='#b8a268'; g.fillRect(0,0,512,512);
+  for(let i=0;i<5200;i++){
+    const x=Math.random()*512, y=Math.random()*512, r=1+Math.random()*2.6;
+    const shades=['#a8935b','#c4b076','#8f7c4d','#7d8a4a','#95a05a','#6e7a3f'];
+    g.fillStyle=shades[(Math.random()*shades.length)|0];
+    g.globalAlpha=0.25+Math.random()*0.45;
+    g.beginPath(); g.arc(x,y,r,0,7); g.fill();
+  }
+  g.globalAlpha=1;
+  const t=new THREE.CanvasTexture(c);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(9,9);
+  t.encoding=THREE.sRGBEncoding;
+  return t;
+}
+const ground = new THREE.Mesh(groundGeo, new THREE.MeshStandardMaterial({map:groundTexture(), roughness:0.95, metalness:0}));
+ground.receiveShadow=true;
+scene.add(ground);
+
+// ---------- water ----------
+const waterGeo = new THREE.PlaneGeometry(WATER.r*2+0.7, WATER.r*2+0.7, 34, 34);
+waterGeo.rotateX(-Math.PI/2);
+const water = new THREE.Mesh(waterGeo, new THREE.MeshStandardMaterial({
+  color:0x3f7f9e, roughness:0.12, metalness:0.35, transparent:true, opacity:0.82,
+  emissive:0x0a2a3d, emissiveIntensity:0.35
+}));
+water.position.set(WATER.x, WATER.level, WATER.z);
+scene.add(water);
+const waterBase = new Float32Array(waterGeo.attributes.position.count*2);
+{
+  const p=waterGeo.attributes.position;
+  for(let i=0;i<p.count;i++){ waterBase[i*2]=p.getX(i); waterBase[i*2+1]=p.getZ(i); }
+}
+const ripples=[]; // {x,z,t,strength}
+function addRipple(x,z,strength){ ripples.push({x,z,t:time,strength}); if(ripples.length>24) ripples.shift(); }
+function updateWater(){
+  const p=waterGeo.attributes.position;
+  for(let i=0;i<p.count;i++){
+    const x=waterBase[i*2], z=waterBase[i*2+1];
+    let y=0;
+    for(let k=0;k<ripples.length;k++){
+      const r=ripples[k];
+      const dt=time-r.t; if(dt<0||dt>3.2) continue;
+      const wx=r.x-WATER.x, wz=r.z-WATER.z;
+      const d=Math.hypot(x-wx, z-wz);
+      const wave=Math.sin(d*7 - dt*11) * Math.exp(-d*0.55) * Math.exp(-dt*1.4) * r.strength;
+      y+=wave;
+    }
+    y+=Math.sin(x*1.6+time*1.3)*Math.cos(z*1.4+time*1.1)*0.045;
+    p.setY(i,y);
+  }
+  p.needsUpdate=true;
+  waterGeo.computeVertexNormals();
+  for(let i=ripples.length-1;i>=0;i--) if(time-ripples[i].t>3.2) ripples.splice(i,1);
+}
+
+// ---------- giraffe coat texture ----------
+function coatTexture(base, spot, spotScale, seed){
+  const c=document.createElement('canvas'); c.width=c.height=512;
+  const g=c.getContext('2d');
+  g.fillStyle=base; g.fillRect(0,0,512,512);
+  let s=seed;
+  const rnd=()=>{ s=(s*16807)%2147483647; return (s-1)/2147483646; };
+  g.fillStyle=spot;
+  for(let i=0;i<70;i++){
+    const x=rnd()*512, y=rnd()*512, r=(10+rnd()*26)*spotScale;
+    g.save(); g.translate(x,y); g.rotate(rnd()*Math.PI);
+    g.beginPath();
+    const n=6+(rnd()*4|0);
+    for(let j=0;j<=n;j++){
+      const a=j/n*Math.PI*2, rr=r*(0.72+rnd()*0.45);
+      const px=Math.cos(a)*rr*1.35, py=Math.sin(a)*rr;
+      if(j===0) g.moveTo(px,py); else g.lineTo(px,py);
+    }
+    g.closePath(); g.fill(); g.restore();
+  }
+  const t=new THREE.CanvasTexture(c);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;
+  t.encoding=THREE.sRGBEncoding;
+  return t;
+}
+
+// ---------- giraffe builder ----------
+function buildGiraffe(o){
+  const group=new THREE.Group();
+  const bodyMat=new THREE.MeshStandardMaterial({map:o.coat, roughness:0.7, metalness:0});
+  const darkMat=new THREE.MeshStandardMaterial({color:0x4a2f18, roughness:0.8});
+  const hoofMat=new THREE.MeshStandardMaterial({color:0x2a1a10, roughness:0.55});
+  // body
+  const body=new THREE.Mesh(new THREE.SphereGeometry(1, 26, 20), bodyMat);
+  body.scale.set(o.bodyW, o.bodyH, o.bodyL);
+  body.castShadow=true;
+  group.add(body);
+  // chest hump
+  const chest=new THREE.Mesh(new THREE.SphereGeometry(1,18,14), bodyMat);
+  chest.scale.set(o.bodyW*0.82, o.bodyH*0.78, o.bodyL*0.35);
+  chest.position.set(0, -o.bodyH*0.12, o.bodyL*0.55);
+  chest.castShadow=true;
+  group.add(chest);
+  // neck: pivot at front-top of body
+  const neckPivot=new THREE.Group();
+  neckPivot.position.set(0, o.bodyH*0.55, o.bodyL*0.42);
+  group.add(neckPivot);
+  const neck=new THREE.Mesh(new THREE.CylinderGeometry(o.neckR*0.8, o.neckR*1.25, o.neckLen, 14), bodyMat);
+  neck.position.y=o.neckLen/2; neck.castShadow=true;
+  neckPivot.add(neck);
+  // head group at top of neck
+  const headPivot=new THREE.Group();
+  headPivot.position.set(0, o.neckLen, 0);
+  neckPivot.add(headPivot);
+  const headMat=new THREE.MeshStandardMaterial({map:o.coat, roughness:0.7});
+  const skull=new THREE.Mesh(new THREE.SphereGeometry(1,16,12), headMat);
+  skull.scale.set(o.headW*0.5, o.headH*0.5, o.headL*0.5);
+  skull.position.set(0,0.06,0.06);
+  skull.castShadow=true;
+  headPivot.add(skull);
+  const muzzle=new THREE.Mesh(new THREE.CylinderGeometry(o.headW*0.30, o.headW*0.38, o.headL*0.72, 12), headMat);
+  muzzle.rotation.x=Math.PI/2;
+  muzzle.position.set(0,-o.headH*0.08, o.headL*0.62);
+  muzzle.castShadow=true;
+  headPivot.add(muzzle);
+  const nose=new THREE.Mesh(new THREE.SphereGeometry(o.headW*0.22,10,8), darkMat);
+  nose.position.set(0,-o.headH*0.05, o.headL*0.94);
+  headPivot.add(nose);
+  // ears
+  const earGeo=new THREE.SphereGeometry(1,10,8);
+  earGeo.scale(1,0.45,0.7);
+  for(const s of [-1,1]){
+    const ear=new THREE.Mesh(earGeo, headMat);
+    ear.scale.set(o.earR*1.5, o.earR*0.55, o.earR*0.9);
+    ear.position.set(s*o.headW*0.42, o.headH*0.34, -o.headL*0.05);
+    ear.rotation.z=s*0.5;
+    ear.castShadow=true;
+    headPivot.add(ear);
+  }
+  // ossicones
+  const ossGeo=new THREE.CylinderGeometry(o.ossR*0.5,o.ossR*0.6,o.ossLen,8);
+  const ossTipGeo=new THREE.SphereGeometry(o.ossR*1.15,8,8);
+  for(const s of [-1,1]){
+    const oss=new THREE.Mesh(ossGeo, darkMat);
+    oss.position.set(s*o.headW*0.22, o.headH*0.42+o.ossLen*0.5, -o.headL*0.12);
+    headPivot.add(oss);
+    const tip=new THREE.Mesh(ossTipGeo, darkMat);
+    tip.position.set(s*o.headW*0.22, o.headH*0.42+o.ossLen, -o.headL*0.12);
+    headPivot.add(tip);
+  }
+  // eyes
+  const eyeGeo=new THREE.SphereGeometry(o.eyeR,8,8);
+  const eyeMat=new THREE.MeshStandardMaterial({color:0x1a120a, roughness:0.25});
+  for(const s of [-1,1]){
+    const eye=new THREE.Mesh(eyeGeo, eyeMat);
+    eye.position.set(s*o.headW*0.44, o.headH*0.10, o.headL*0.18);
+    headPivot.add(eye);
+  }
+  // tail
+  const tailPivot=new THREE.Group();
+  tailPivot.position.set(0,o.bodyH*0.35,-o.bodyL*0.78);
+  group.add(tailPivot);
+  const tail=new THREE.Mesh(new THREE.CylinderGeometry(o.legR*0.32,o.legR*0.18,o.tailLen,8), bodyMat);
+  tail.position.y=-o.tailLen/2;
+  tailPivot.add(tail);
+  const tuft=new THREE.Mesh(new THREE.SphereGeometry(o.legR*0.5,8,8), darkMat);
+  tuft.position.y=-o.tailLen; tuft.scale.set(0.7,1.4,0.7);
+  tailPivot.add(tuft);
+  // legs: each leg {hip local pos, upper, lower, hoof}
+  const legs=[];
+  const legDefs=[
+    {side:-1, front:true}, {side:1, front:true},
+    {side:-1, front:false}, {side:1, front:false}
+  ];
+  for(const d of legDefs){
+    const hip=new THREE.Group();
+    hip.position.set(d.side*o.legSpread, -o.bodyH*0.45, d.front? o.bodyL*0.52 : -o.bodyL*0.46);
+    group.add(hip);
+    const upper=new THREE.Mesh(new THREE.CylinderGeometry(o.legR*0.95, o.legR*0.62, o.legUpper, 10), bodyMat);
+    upper.position.y=-o.legUpper/2; upper.castShadow=true;
+    hip.add(upper);
+    const knee=new THREE.Group();
+    knee.position.y=-o.legUpper;
+    hip.add(knee);
+    const lower=new THREE.Mesh(new THREE.CylinderGeometry(o.legR*0.62, o.legR*0.42, o.legLower, 9), bodyMat);
+    lower.position.y=-o.legLower/2; lower.castShadow=true;
+    knee.add(lower);
+    const hoof=new THREE.Mesh(new THREE.CylinderGeometry(o.hoofR*1.08, o.hoofR*1.25, o.hoofR*0.9, 11), hoofMat);
+    hoof.position.y=-o.legLower-o.hoofR*0.2;
+    hoof.castShadow=true;
+    knee.add(hoof);
+    legs.push({hip, knee, upper, lower, hoof, front:d.front, side:d.side,
+      hipLocal:hip.position.clone(), worldFoot:new THREE.Vector3(), swingFrom:new THREE.Vector3(),
+      swingTo:new THREE.Vector3(), swingT:0, swinging:false});
+  }
+  return {group, neckPivot, headPivot, body, chest, legs, tailPivot, o};
+}
+
+const motherCoat = coatTexture('#e8b768','#8a5424',1.0,12345);
+const calfCoat   = coatTexture('#e0aa5c','#6f3f1c',0.62,777);
+
+const mother=buildGiraffe({
+  bodyW:0.95, bodyH:0.82, bodyL:1.55,
+  neckLen:2.9, neckR:0.34,
+  headW:0.62, headH:0.55, headL:0.95,
+  earR:0.20, ossR:0.045, ossLen:0.28, eyeR:0.085,
+  legR:0.20, legUpper:1.55, legLower:1.7, hoofR:0.26,
+  hoofR:0.26,
+  bodyW:0.95, bodyH:0.82, bodyL:1.55,
+  tailLen:1.15, legSpread:0.62,
+  coat:motherCoat
+});
+const calf=buildGiraffe({
+  bodyW:0.62, bodyH:0.50, bodyL:0.95,
+  neckLen:1.75, neckR:0.26,
+  headW:0.52, headH:0.48, headL:0.80,
+  earR:0.17, ossR:0.035, ossLen:0.16, eyeR:0.085,
+  legR:0.15, legUpper:1.05, legLower:1.12, hoofR:0.20,
+  tailLen:0.72, legSpread:0.42,
+  coat:calfCoat
+});
+// fix accidental duplicate keys (harmless in JS, but keep tidy)
+scene.add(mother.group, calf.group);
+
+// place initial feet
+function initFeet(g){
+  const o=g.o;
+  const stand=g.bodyY!==undefined?g.bodyY:0;
+  for(const leg of g.legs){
+    const fw = leg.front? 1: -1;
+    const lx=leg.side*o.legSpread;
+    const lz=leg.front? o.bodyL*0.52 : -o.bodyL*0.46;
+    leg.worldFoot.set(lx, 0, lz); // will be overwritten on frame
+  }
+}
+
+// ---------- animation ----------
+const T=20;
+let time=0;
+let lastT=0;
+function loopTime(){ return time % T; }
+
+function smooth(a,b,x){ const t=Math.min(1,Math.max(0,(x-a)/(b-a))); return t*t*(3-2*t); }
+function lerpAngle(a,b,t){
+  let d=((b-a)%(Math.PI*2)+Math.PI*3)%(Math.PI*2)-Math.PI;
+  return a+d*t;
+}
+
+const PATH = {
+  start:{x:-7.5, z:3.2}, edge:{x:0.35, z:4.9},
+  out:{x:7.2, z:-2.6}
+};
+const HEAD_IN  = Math.atan2(PATH.edge.x-PATH.start.x, PATH.edge.z-PATH.start.z);
+const HEAD_DRINK = Math.atan2(WATER.x-PATH.edge.x, WATER.z-PATH.edge.z);
+const HEAD_OUT = Math.atan2(PATH.out.x-PATH.edge.x, PATH.out.z-PATH.edge.z);
+
+function motherPose(t){
+  const eIn  = smooth(0.2, 4.6, t);
+  const drinkAmt = smooth(5.0,6.4,t) * (1-smooth(10.2,11.6,t));
+  const eOut = smooth(11.5, 15.0, t);
+  let x,z,moving=false;
+  if(t<5.0){
+    x=THREE.MathUtils.lerp(PATH.start.x, PATH.edge.x, eIn);
+    z=THREE.MathUtils.lerp(PATH.start.z, PATH.edge.z, eIn);
+    moving = eIn>0 && eIn<1;
+  } else if(t<11.5){
+    x=PATH.edge.x; z=PATH.edge.z;
+    moving=false;
+  } else {
+    x=THREE.MathUtils.lerp(PATH.edge.x, PATH.out.x, eOut);
+    z=THREE.MathUtils.lerp(PATH.edge.z, PATH.out.z, eOut);
+    moving = eOut>0 && eOut<1;
+  }
+  // smooth heading: in -> drink -> out
+  let heading;
+  if(t<5.2){ heading = lerpAngle(HEAD_IN, HEAD_DRINK, smooth(4.7,5.8,t)); }
+  else if(t<11.6){ heading = HEAD_DRINK; }
+  else { heading = lerpAngle(HEAD_DRINK, HEAD_OUT, smooth(11.3,12.3,t)); }
+  const neckPitch = -0.15 + drinkAmt*2.5;
+  const headPitch = drinkAmt*(-0.93);
+  return {x,z,heading,neckPitch,headPitch,moving,drinkAmt};
+}
+
+const DROPS=[]; // drips
+
+let prevDrinking=false;
+let prevCalfState='walk';
+
+function setHeadAngles(g, neckPitch, headPitch){ g.neckPivot.rotation.x=neckPitch; g.headPivot.rotation.x=headPitch; }
+
+function IK(leg, hipWorld, footWorld, L1, L2, bendForward){
+  // hipWorld/footWorld: Vector3 world
+  const dir=new THREE.Vector3().subVectors(footWorld, hipWorld);
+  const dist=Math.max(0.15, dir.length());
+  const dirN=dir.clone().normalize();
+  const a=(L1*L1 - L2*L2 + dist*dist)/(2*dist);
+  const hh=Math.sqrt(Math.max(0.0001, L1*L1 - a*a));
+  // perpendicular in vertical-forward plane (animal local forward is +Z rotated)
+  // approximate: use world plane with up=Y; perp horizontal-forward = rotate (0,0,1) by body rotation
+  // simpler: perp = cross(up, dirPerp)? use: horizontal forward vector passed in
+  return {dirN, a, hh, dist};
+}
+
+function updateGiraffe(g, pos, heading, moving, dt, opts){
+  const o=g.o;
+  // ground height under body
+  const bodyGround=groundH(pos.x,pos.z);
+  // leg stand height: hip sits above ground
+  const legTotal=o.legUpper+o.legLower+o.hoofR*0.5;
+  const hipLocalY=-o.bodyH*0.45;
+  const stand= legTotal - hipLocalY; // hip height above feet (approx, before bend)
+  const bodyY= bodyGround + stand + 0.35; // slightly elevated to allow bend
+  g.group.position.set(pos.x, bodyY, pos.z);
+  g.group.rotation.y=heading;
+  g.bodyY=bodyY;
+
+  // update legs
+  const forward=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading));
+  const right=new THREE.Vector3(Math.cos(heading),0,-Math.sin(heading));
+  for(const leg of g.legs){
+    const isFront=leg.front;
+    const off=new THREE.Vector3(leg.side*o.legSpread, 0, isFront? o.bodyL*0.52 : -o.bodyL*0.46);
+    // world target
+    const target=new THREE.Vector3(
+      pos.x + (right.x*off.x + forward.x*off.z),
+      0,
+      pos.z + (right.z*off.x + forward.z*off.z)
+    );
+    target.y=groundH(target.x,target.z);
+    const foot=leg.worldFoot;
+    if(leg.swinging){
+      leg.swingT+=dt/(g===calf? 0.30: 0.34);
+      if(leg.swingT>=1){ leg.swinging=false; foot.copy(leg.swingTo); foot.y=groundH(foot.x,foot.z); }
+      else{
+        const t=leg.swingT;
+        foot.lerpVectors(leg.swingFrom, leg.swingTo, t);
+        // lift along swing arc
+        foot.y = THREE.MathUtils.lerp(leg.swingFrom.y, leg.swingTo.y, t) + Math.sin(t*Math.PI)*(g===calf?0.28:0.35);
+      }
+    } else {
+      // planted: keep world pos; check if too far from target -> start swing
+      const dist=Math.hypot(foot.x-target.x, foot.z-target.z);
+      if(moving && dist>(isFront? 0.62:0.62) && (g===calf? leg.swingCooldown<0 : leg.swingCooldown<0)){
+        leg.swinging=true; leg.swingT=0;
+        leg.swingFrom.copy(foot);
+        leg.swingTo.copy(target);
+        leg.cooldown= isFront? 0.15 : 0.15;
+      }
+      // keep hoof on ground while planted
+      foot.y=groundH(foot.x,foot.z);
+      if(leg.cooldown>0) leg.cooldown-=dt; else leg.cooldown=0;
+    }
+    // safety: if foot far from hip (shouldn't happen), snap
+    const hipWorld=new THREE.Vector3(
+      pos.x + (right.x*leg.hipLocal.x + forward.x*leg.hipLocal.z),
+      bodyY + leg.hipLocal.y,
+      pos.z + (right.z*leg.hipLocal.x + forward.z*leg.hipLocal.z)
+    );
+    const dir=new THREE.Vector3().subVectors(foot,hipWorld);
+    let dist=dir.length();
+    const L1=o.legUpper, L2=o.legLower;
+    const maxDist=L1+L2-0.02;
+    if(dist>maxDist){
+      // feet stay planted; shift hip down by reducing bodyY is not possible per-leg,
+      // so stretch the leg (visual) by scaling dir to maxDist only for knee/mesh math
+      dir.multiplyScalar(maxDist/dist); dist=maxDist;
+    }
+    // IK: bend forward for front legs, backward for rear
+    const a=(L1*L1 - L2*L2 + dist*dist)/(2*dist);
+    const hh=Math.sqrt(Math.max(0.001, L1*L1 - a*a));
+    const dirN=dir.clone().normalize();
+    // perpendicular in vertical/forward plane:
+    const fwdHoriz=new THREE.Vector3(forward.x,0,forward.z);
+    const perp=fwdHoriz.clone().addScaledVector(dirN, -fwdHoriz.dot(dirN));
+    if(perp.lengthSq()<1e-6) perp.set(new THREE.Vector3(0,1,0).cross(dirN));
+    perp.normalize();
+    const bendSign = leg.front ? 1 : -1;
+    const kneeWorld=new THREE.Vector3().copy(hipWorld).addScaledVector(dirN,a).addScaledVector(perp, hh*bendSign);
+    // orient upper leg mesh (hip -> knee)
+    orientLegMesh(leg.upper, hipWorld, kneeWorld, g);
+    // position knee group
+    setGroupWorldPos(leg.knee, kneeWorld, g);
+    orientLegMesh(leg.lower, kneeWorld, foot, g);
+    setGroupWorldPos(leg.hoof, foot, g);
+    // orient hoof
+    leg.hoof.quaternion.identity();
+    leg.hoof.rotateX(Math.PI*0.0);
+    // set leg.cooldown init
+    if(leg.cooldown===undefined) leg.cooldown=0;
+  }
+
+  // tail sway
+  g.tailPivot.rotation.x = 0.25 + Math.sin(time*2.1 + (g===calf?1.3:0))*0.12;
+  g.tailPivot.rotation.z = Math.sin(time*1.4)*0.1;
+}
+
+const _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _v = new THREE.Vector3();
+function orientLegMesh(mesh, from, to, g){
+  // mesh position is local; set world via parent
+  // simpler: set mesh to world-aligned: we'll set mesh as child of group but rotate manually
+  // Approach: work in local space instead.
+}
+
+// Actually simpler: legs are children of group; we set hip.position etc in local space and
+// orient upper/lower using local-space transforms.
+function setGroupWorldPos(group, worldPos, g){ /* unused */ }
+
+// re-do leg orientation properly in local space inside updateGiraffe below
+
+function orientLocal(group, localFrom, localTo, len){
+  // group is a child of g.group (local). position at localFrom, orient localTo
+}
+
+// ---- placeholder replaced by corrected implementation below ----
+
+function updateGiraffeLocal(g, pos, heading, moving, dt, opts){
+  const o=g.o;
+  const bodyGround=groundH(pos.x,pos.z);
+  const legTotal=o.legUpper+o.legLower+o.hoofR*0.5;
+  const stand= legTotal + o.bodyH*0.45 - 0.18;
+  const crouch = opts && opts.crouch ? opts.crouch : 0;
+  const bodyY= bodyGround + stand - crouch*0.85;
+  g.group.position.set(pos.x, bodyY, pos.z);
+  g.group.rotation.y=heading;
+  g.bodyY=bodyY;
+
+  const forward=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading));
+  const right=new THREE.Vector3(Math.cos(heading),0,-Math.sin(heading));
+  const up=new THREE.Vector3(0,1,0);
+
+  for(const leg of g.legs){
+    const isFront=leg.front;
+    const off=new THREE.Vector3(leg.side*o.legSpread, 0, isFront? o.bodyL*0.52 : -o.bodyL*0.46);
+    const target=new THREE.Vector3(
+      pos.x + right.x*off.x + forward.x*off.z,
+      0,
+      pos.z + right.z*off.x + forward.z*off.z
+    );
+    target.y=groundH(target.x,target.z);
+    const foot=leg.worldFoot;
+    if(foot.x===undefined || !foot.isVector3 && false){}
+    if(leg.swinging){
+      leg.swingT+=dt/(g===calf?0.30:0.34);
+      if(leg.swingT>=1){ leg.swinging=false; foot.copy(leg.swingTo); foot.y=groundH(foot.x,foot.z); }
+      else{
+        const t=leg.swingT;
+        foot.lerpVectors(leg.swingFrom, leg.swingTo, t);
+        foot.y=THREE.MathUtils.lerp(leg.swingFrom.y, leg.swingTo.y, t)+Math.sin(t*Math.PI)*(g===calf?0.26:0.33);
+      }
+    } else {
+      const dist=Math.hypot(foot.x-target.x, foot.z-target.z);
+      if(moving && dist>0.55){
+        leg.swinging=true; leg.swingT=0; leg.swingFrom.copy(foot); leg.swingTo.copy(target);
+      }
+      foot.y=groundH(foot.x,foot.z);
+    }
+    // hip world
+    const hipLocal=leg.hipLocal;
+    const hipWorld=new THREE.Vector3(
+      pos.x + right.x*hipLocal.x + forward.x*hipLocal.z,
+      bodyY + hipLocal.y,
+      pos.z + right.z*hipLocal.x + forward.z*hipLocal.z
+    );
+    const dir=new THREE.Vector3().subVectors(foot,hipWorld);
+    let dist=dir.length();
+    const L1=o.legUpper, L2=o.legLower;
+    const maxDist=L1+L2-0.02;
+    if(dist>maxDist){
+      // feet stay planted; shift hip down by reducing bodyY is not possible per-leg,
+      // so stretch the leg (visual) by scaling dir to maxDist only for knee/mesh math
+      dir.multiplyScalar(maxDist/dist); dist=maxDist;
+    }
+    const dirN=dir.clone().normalize();
+    const a=(L1*L1 - L2*L2 + dist*dist)/(2*dist);
+    const hh=Math.sqrt(Math.max(0.001, L1*L1 - a*a));
+    const fwdHoriz=new THREE.Vector3(forward.x,0,forward.z);
+    const perp=fwdHoriz.clone().addScaledVector(dirN, -fwdHoriz.dot(dirN));
+    if(perp.lengthSq()<1e-6) perp.crossVectors(up, dirN);
+    perp.normalize();
+    const bendSign = isFront ? 1 : -1;
+    const kneeWorld=new THREE.Vector3().copy(hipWorld).addScaledVector(dirN,a).addScaledVector(perp, hh*bendSign);
+
+    // convert to local space (group has only rotation.y and translation)
+    const cos=Math.cos(-heading), sin=Math.sin(-heading);
+    const localHip=new THREE.Vector3().subVectors(hipWorld, g.group.position);
+    localHip.x = localHip.x*cos - localHip.z*sin;
+    localHip.z = localHip.x*sin + localHip.z*cos;
+    localHip.y = hipWorld.y - bodyY;
+    const localKnee=new THREE.Vector3().subVectors(kneeWorld, g.group.position);
+    localKnee.x = localKnee.x*cos - localKnee.z*sin;
+    localKnee.z = localKnee.x*sin + localKnee.z*cos;
+    localKnee.y = kneeWorld.y - bodyY;
+    const localFoot=new THREE.Vector3().subVectors(leg.worldFoot, g.group.position);
+    localFoot.x = localFoot.x*cos - localFoot.z*sin;
+    localFoot.z = localFoot.x*sin + localFoot.z*cos;
+    localFoot.y = leg.worldFoot.y - bodyY;
+
+    // orient upper mesh: from localHip to localKnee
+    const upperDir=new THREE.Vector3().subVectors(localKnee, localHip);
+    const upperLen=upperDir.length();
+    leg.upper.position.set(upperDir.x*0.5, upperDir.y*0.5, upperDir.z*0.5);
+    orientCylinder(leg.upper, upperDir);
+    // knee group at localKnee
+    leg.knee.position.set(localKnee.x-localHip.x, localKnee.y-localHip.y, localKnee.z-localHip.z);
+    // orient lower mesh: from localKnee to localFoot
+    const lowerDir=new THREE.Vector3().subVectors(localFoot, localKnee);
+    const lowerLen=lowerDir.length();
+    // leg.lower is child of knee group; set position relative
+    leg.lower.position.set(lowerDir.x/2, lowerDir.y/2, lowerDir.z/2);
+    // orient via quaternion
+    orientCylinderWorld(leg.lower, lowerDir);
+    // hoof at localFoot relative to knee
+    leg.hoof.position.set(localFoot.x-localKnee.x, localFoot.y-localKnee.y, localFoot.z-localKnee.z);
+    leg.hoof.quaternion.identity();
+  }
+
+  // tail sway
+  g.tailPivot.rotation.x = 0.25 + Math.sin(time*2.1 + (g===calf?1.3:0))*0.12;
+  g.tailPivot.rotation.z = Math.sin(time*1.4)*0.1;
+}
+function orientCylinder(mesh, dir){
+  // cylinder default axis = Y; align to dir
+  const q=new THREE.Quaternion();
+  q.setFromUnitVectors(new THREE.Vector3(0,1,0), dir.clone().normalize());
+  mesh.quaternion.copy(q);
+}
+function orientCylinderWorld(mesh, dir){
+  orientCylinder(mesh, dir);
+}
+
+// ---------- timeline ----------
+const TIMELINE = {};
+function motherPose(t){
+  // returns {x,z,heading,neckPitch(deg-ish),headPitch,moving}
+  // 0-3s: walk from start to water edge
+  const sIn=smooth(0.2,2.8,t);          // 0->1 travel in
+  const drink=smooth(5.0,6.2,t)* (1-smooth(10.0,11.2,t)); // drink amount 0..1
+  const sOut=smooth(11.5,15.0,t);       // 1 travel out
+  // path: start -> edge -> out
+  let x,z,heading=0,moving=false;
+  if(sIn<1){
+    x=THREE.MathUtils.lerp(PATH.start.x, PATH.edge.x, sIn);
+    z=THREE.MathUtils.lerp(PATH.start.z, PATH.edge.z, sIn);
+    heading=Math.atan2(PATH.edge.x-PATH.start.x, PATH.edge.z-PATH.start.z);
+    moving = sIn>0 && sIn<1;
+  } else if(sOut<=0 && !drink){
+    moving=false;
+  }
+  // handle two phases more robustly:
+  if(t<5.0){
+    moving=true;
+    const e=smooth(0.2,4.6,t);
+    x=THREE.MathUtils.lerp(PATH.start.x, PATH.edge.x, e);
+    z=THREE.MathUtils.lerp(PATH.start.z, PATH.edge.z, e);
+    heading=Math.atan2(PATH.edge.x-PATH.start.x, PATH.edge.z-PATH.start.z);
+  } else if(t<11.5){
+    moving=false;
+    x=PATH.edge.x; z=PATH.edge.z;
+    heading=Math.atan2(WATER.x-PATH.edge.x, WATER.z-PATH.edge.z); // face water
+  } else {
+    moving=true;
+    const e=smooth(11.5,15.0,t);
+    x=THREE.MathUtils.lerp(PATH.edge.x, PATH.out.x, e);
+    z=THREE.MathUtils.lerp(PATH.edge.z, PATH.out.z, e);
+    heading=Math.atan2(PATH.out.x-PATH.edge.x, PATH.out.z-PATH.edge.z);
+  }
+  // drinking: neck pitch down during drink window
+  const neckDown = smooth(5.0,6.4,t)*(1-smooth(10.2,11.6,t));
+  const neckPitch = -0.15 + neckDown*2.5; // bow neck down toward water
+  const headPitch = neckDown*(-0.93);      // muzzle points down into water
+  return {x,z,heading,neckPitch,headPitch,moving,drinkAmt:neckDown};
+}
+
+let dripsTimer=0;
+
+const calfState={x:-9.7,z:2.7,heading:0,stumble:0,moving:false,neckPitch:0,headPitch:0.08};
+function calfPose(t, motherPos, dt){
+  const heading = motherPos.heading;
+  const followDist=2.35;
+  let stumble=0;
+  if(t>12.4 && t<13.7){ stumble=smooth(12.4,13.0,t)*(1-smooth(13.3,13.7,t)); }
+  let tx = motherPos.x - Math.sin(heading)*followDist;
+  let tz = motherPos.z - Math.cos(heading)*followDist;
+  if(stumble>0){
+    const side=Math.cos(heading), sz=-Math.sin(heading);
+    tx += side*0.45*stumble;
+    tz += sz*0.45*stumble;
+  }
+  const dx=tx-calfState.x, dz=tz-calfState.z;
+  const dist=Math.hypot(dx,dz);
+  const maxStep = 3.2*dt; // walking-speed cap
+  const step=Math.min(dist, maxStep*2.2);
+  if(dist>0.001){
+    calfState.x += dx/dist*step;
+    calfState.z += dz/dist*step;
+  }
+  calfState.moving = step>0.01 && !stumble;
+  calfState.stumble=stumble;
+  // calf heading eases toward mother heading
+  calfState.heading = lerpAngle(calfState.heading, heading, Math.min(1, dt*5));
+  calfState.neckPitch = -stumble*0.32;
+  calfState.headPitch = 0.08 + stumble*0.28;
+  return {x:calfState.x, z:calfState.z, heading:calfState.heading, moving:calfState.moving, stumble, neckPitch:calfState.neckPitch, headPitch:calfState.headPitch};
+}
+
+function updateDrips(dt, motherHeadWorld){
+  // spawn drips when mother head lifts (drinkAmt decreasing)
+  const mp=motherPose(loopTime());
+  const d=mp.drinkAmt;
+  if(d>0.5 && !prevDrinking){ } // start
+  if(prevDrinking && d<0.5){
+    // head lifting -> spawn drops
+    for(let i=0;i<4;i++){
+      DROPS.push({x:motherHeadWorld.x + (Math.random()-0.5)*0.15,
+                  y:motherHeadWorld.y, z:motherHeadWorld.z + (Math.random()-0.5)*0.15,
+                  vy:0, t:time});
+    }
+  }
+  prevDrinking=d>0.5;
+  for(let i=DROPS.length-1;i>=0;i--){
+    const dr=DROPS[i];
+    dr.vy-=9.8*dt;
+    dr.y+=dr.vy*dt;
+    dr.t+=dt;
+    const gh=groundH(dr.x,dr.z);
+    const inWater = Math.hypot(dr.x-WATER.x, dr.z-WATER.z) < WATER.r;
+    if(inWater && dr.y<=WATER.level+0.02){ addRipple(dr.x,dr.z,0.22); DROPS.splice(i,1); continue; }
+    if(dr.y<=gh+0.05){ addRipple(dr.x,dr.z,0.12); DROPS.splice(i,1); }
+  }
+}
+
+// droplet meshes
+const dropGeo=new THREE.SphereGeometry(0.05,8,8);
+const dropMat=new THREE.MeshStandardMaterial({color:0x9fd3e8, roughness:0.1, metalness:0.2, transparent:true, opacity:0.85});
+const dropMeshes=[];
+
+// ---------- init feet ----------
+function placeFeetInitial(g, pos, heading){
+  const forward=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading));
+  const right=new THREE.Vector3(Math.cos(heading),0,-Math.sin(heading));
+  for(const leg of g.legs){
+    const off=new THREE.Vector3(leg.side*g.o.legSpread,0,leg.front? g.o.bodyL*0.52 : -g.o.bodyL*0.46);
+    const wx=pos.x + right.x*off.x + forward.x*off.z;
+    const wz=pos.z + right.z*off.x + forward.z*off.z;
+    leg.worldFoot.set(wx, groundH(wx,wz), wz);
+    leg.swingFrom.copy(leg.worldFoot);
+    leg.swingTo.copy(leg.worldFoot);
+    leg.swinging=false;
+  }
+}
+
+const m0=motherPose(0); placeFeetInitial(mother, m0, m0.heading);
+window.__probe = {get mother(){return mother}, get calf(){return calf}, groundH, get TIME(){return time}, get DRIPS(){return DROPS.length}, v3:()=>new THREE.Vector3(), THREE: window.THREE};
+calfState.x=m0.x-Math.sin(m0.heading)*2.35; calfState.z=m0.z-Math.cos(m0.heading)*2.35; calfState.heading=m0.heading;
+const c0={x:calfState.x, z:calfState.z, heading:m0.heading}; placeFeetInitial(calf, c0, m0.heading);
+
+// ---------- render loop ----------
+let last=performance.now();
+function animate(){
+  requestAnimationFrame(animate);
+  const now=performance.now();
+  let dt=Math.min(0.05,(now-last)/1000); last=now;
+  time+=dt;
+
+  const t=loopTime();
+  if(t<lastT){
+    // loop wrap: reset animals to start of path
+    const m0=motherPose(0);
+    placeFeetInitial(mother, m0, m0.heading);
+    calfState.x=m0.x-Math.sin(m0.heading)*2.35; calfState.z=m0.z-Math.cos(m0.heading)*2.35; calfState.heading=m0.heading; calfState.stumble=0; calfState.moving=false;
+    placeFeetInitial(calf, {x:calfState.x, z:calfState.z, heading:m0.heading}, m0.heading);
+    DROPS.length=0;
+    ripples.length=0;
+  }
+  lastT=t;
+  const mp=motherPose(t);
+  const calfP=calfPose(t, mp, dt);
+
+  // mother
+  updateGiraffeLocal(mother, {x:mp.x,z:mp.z}, mp.heading, mp.moving, dt, {crouch:mp.drinkAmt});
+  setHeadAngles(mother, mp.neckPitch, mp.headPitch);
+
+  // calf with stumble
+  // keep animals from overlapping (push calf back)
+  let dd=Math.hypot(calfP.x-mp.x, calfP.z-mp.z);
+  if(dd<1.9){
+    const ax=(calfP.x-mp.x)/Math.max(dd,0.001), az=(calfP.z-mp.z)/Math.max(dd,0.001);
+    calfP.x=mp.x+ax*1.9; calfP.z=mp.z+az*1.9;
+  }
+  updateGiraffeLocal(calf, {x:calfP.x,z:calfP.z}, calfP.heading, calfP.moving, dt, {});
+  setHeadAngles(calf, calfP.neckPitch + calfP.stumble*0.15, calfP.headPitch);
+  // stumble body lateral tilt
+  calf.group.rotation.z = calfP.stumble*0.28 * Math.sign(Math.sin(t*3.7));
+  // stumble hoof trip: one leg drops
+  if(calfP.stumble>0.01){
+    calf.legs[1].worldFoot.x += Math.sin(t*9)*0.06*calfP.stumble;
+  }
+
+  // mother head world position
+  const headWorld=new THREE.Vector3();
+  mother.headPivot.getWorldPosition(headWorld);
+  updateDrips(dt, headWorld);
+
+  // spawn droplet meshes
+  while(dropMeshes.length<DROPS.length){
+    const m=new THREE.Mesh(dropGeo,dropMat);
+    scene.add(m); dropMeshes.push(m);
+  }
+  for(let i=0;i<dropMeshes.length;i++){
+    if(i<DROPS.length){
+      dropMeshes[i].position.set(DROPS[i].x,DROPS[i].y,DROPS[i].z);
+      dropMeshes[i].visible=true;
+    } else dropMeshes[i].visible=false;
+  }
+
+  // drinking ripple: when neck down and head at water, ripple continuously
+  if(mp.drinkAmt>0.6){
+    const t2=time;
+    if(Math.floor(t2*4)!==Math.floor((t2-dt)*4)){
+      const fwd=new THREE.Vector3(Math.sin(mp.heading),0,Math.cos(mp.heading));
+      const tip=new THREE.Vector3(mp.x+fwd.x*3.3, WATER.level, mp.z+fwd.z*3.3);
+      addRipple(tip.x, tip.z, 0.28);
+    }
+  }
+
+  updateWater();
+
+  controls.update();
+  renderer.render(scene,camera);
+}
+animate();
+
+window.addEventListener('resize',()=>{
+  camera.aspect=window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth,window.innerHeight);
+});
+})();
+</script>
+</body>
+</html>

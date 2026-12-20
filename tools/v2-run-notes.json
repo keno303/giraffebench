@@ -74,5 +74,49 @@
  "google--gemini-helium-oc": {
   "de": "Lief über Google AI Studio (Flex). Google erlaubt höchstens 65 536 Ausgabe-Tokens pro Antwort, die anderen Modelle bekamen 128 000.",
   "en": "Ran on Google AI Studio (Flex). Google allows at most 65,536 output tokens per response; the other models got 128,000."
+ },
+ "muse-glimmer-1.5-30b-vision-pi": {
+  "de": "Mit Bild-Encoder: Ab llama.cpp b13499 lädt llama.cpp den Bild-Encoder von Muse Glimmer 1.5, das Modell konnte seine Screenshots also ansehen. Lief mit dem DFlash-Drafter für spekulatives Dekodieren.",
+  "en": "With the image encoder: from llama.cpp b13499 on, llama.cpp loads the Muse Glimmer 1.5 image encoder, so the model could look at its screenshots. Ran with the DFlash drafter for speculative decoding."
+ },
+ "muse-glimmer-1.5-30b-vision-oc": {
+  "de": "Mit Bild-Encoder: Ab llama.cpp b13499 lädt llama.cpp den Bild-Encoder von Muse Glimmer 1.5, das Modell konnte seine Screenshots also ansehen. Lief mit dem DFlash-Drafter für spekulatives Dekodieren.",
+  "en": "With the image encoder: from llama.cpp b13499 on, llama.cpp loads the Muse Glimmer 1.5 image encoder, so the model could look at its screenshots. Ran with the DFlash drafter for speculative decoding."
+ },
+ "unsloth--Qwen3.8-27B-GGUF-UD-Q4_K_XL-pi": {
+  "de": "Das Modell dachte in einer einzigen Antwort, bis die Ausgabegrenze von 52 224 Tokens erreicht war, und schrieb keine Datei.",
+  "en": "The model kept thinking in a single answer until it hit the 52,224-token output limit and wrote no file."
+ },
+ "unsloth--Qwen3.8-27B-GGUF-UD-Q4_K_XL-oc": {
+  "de": "Zweiter Versuch. Im ersten lief nach 69 Minuten der Kontext voll, bevor eine Giraffe entstand. Die Giraffe zerfällt in einzelne Teile.",
+  "en": "Second attempt. In the first the context ran full after 69 minutes, before any giraffe existed. The giraffe falls apart into separate pieces."
+ },
+ "unsloth--Qwen4-35B-A3B-GGUF-UD-IQ4_XS-oc": {
+  "de": "Der Kontext lief voll. OpenCode wollte den Verlauf zusammenfassen, doch schon die Zusammenfassung überschritt die Ausgabegrenze. Keine index.html.",
+  "en": "The context ran full. OpenCode tried to summarise the session, but the summary itself went over the output limit. No index.html."
+ },
+ "unsloth--Qwen3.6-35B-A3B-GGUF-UD-IQ4_XS-pi": {
+  "de": "JavaScript-Fehler (Cannot set properties of undefined), die Szene bleibt leer. Auch der erste Versuch zeigte nichts.",
+  "en": "JavaScript error (Cannot set properties of undefined), the scene stays empty. The first attempt showed nothing either."
+ },
+ "unsloth--Qwen3.6-35B-A3B-GGUF-UD-IQ4_XS-oc": {
+  "de": "JavaScript-Fehler (Cannot assign to read only property 'position'), die Szene bleibt leer. Auch der erste Versuch zeigte nichts.",
+  "en": "JavaScript error (Cannot assign to read only property 'position'), the scene stays empty. The first attempt showed nothing either."
+ },
+ "esatapedico--Qwen3.8-27B-NVFP4-MTP-GGUF-MTP-LOW-pi": {
+  "de": "Zweiter Versuch. Im ersten hörte das Modell nach 20 Minuten auf, ohne eine index.html zu schreiben.",
+  "en": "Second attempt. In the first the model stopped after 20 minutes without writing an index.html."
+ },
+ "esatapedico--Qwen3.8-27B-NVFP4-MTP-GGUF-MTP-LOW-oc": {
+  "de": "Zwei Versuche. Im ersten lief der Kontext voll, die Szene blieb leer. Im zweiten dachte das Modell dreimal bis zur Ausgabegrenze, danach gab OpenCode auf.",
+  "en": "Two attempts. In the first the context ran full and the scene stayed empty. In the second the model thought up to the output limit three times, then OpenCode gave up."
+ },
+ "inkling-2-mini-gsq-rco-iq3_s-pi": {
+  "de": "Zweiter Versuch. Im ersten suchte das Modell mit find / auf der ganzen Festplatte nach Three.js und kam damit nicht weiter.",
+  "en": "Second attempt. In the first the model searched the whole disk for Three.js with find / and got stuck there."
+ },
+ "qwen3.8-flash-next-iq3_s-oc": {
+  "de": "Zweiter Versuch. Im ersten zeigte die Szene nichts.",
+  "en": "Second attempt. In the first the scene showed nothing."
  }
 }

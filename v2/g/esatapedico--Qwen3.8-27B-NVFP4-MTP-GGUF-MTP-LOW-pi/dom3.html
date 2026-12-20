@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"></head>
+<body style="margin:0">
+<script>
+window.__logs = [];
+const oe = console.error.bind(console), ow = console.warn.bind(console);
+console.error = (...a) => { window.__logs.push('E:' + a.join(' ').slice(0, 3000)); oe(...a); };
+console.warn = (...a) => { window.__logs.push('W:' + a.join(' ').slice(0, 1200)); ow(...a); };
+window.addEventListener('error', e => window.__logs.push('WINERR:' + e.message));
+</script>
+<script src="three.min.js"></script>
+<script src="scene.js"></script><canvas data-engine="three.js r160" width="1280" height="657" style="display: block; width: 1280px; height: 657px;"></canvas>
+<script>
+setTimeout(() => {
+  const div = document.createElement('pre');
+  div.id = 'dbg';
+  div.textContent = 'LOGS(' + window.__logs.length + '):\n' + window.__logs.join('\n---\n');
+  document.body.appendChild(div);
+}, 1500);
+</script>
+
+<pre id="dbg">LOGS(2):
+W:Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation
+---
+E:THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false
+
+Program Info Log: Vertex shader is not compiled.
+VERTEX
+
+ERROR: 0:74: 'uTime' : redefinition
+ERROR: 0:74: 'uLoop' : redefinition
+ERROR: 0:75: 'uRip' : redefinition
+
+  69: 
+  70:       uniform float uTime, uLoop;
+  71:       uniform vec4 uRip[24];
+  72:       varying vec2 vP;
+  73:       
+&gt; 74: uniform float uTime, uLoop;
+  75: uniform vec4 uRip[24];
+  76: float ripH(vec2 p){
+  77:   float h = 0.0;
+  78:   for(int i=0;i&lt;24;i++){
+  79:     vec4 R = uRip[i];
+  80:     float age = mod(uTime - R.z + uLoop, uLoop);
+FRAGMENT
+
+ERROR: 0:147: 'uTime' : redefinition
+ERROR: 0:147: 'uLoop' : redefinition
+ERROR: 0:148: 'uRip' : redefinition
+
+  142:       uniform float uTime, uLoop;
+  143:       uniform vec4 uRip[24];
+  144:       uniform vec3 uCam;
+  145:       varying vec2 vP;
+  146:       
+&gt; 147: uniform float uTime, uLoop;
+  148: uniform vec4 uRip[24];
+  149: float ripH(vec2 p){
+  150:   float h = 0.0;
+  151:   for(int i=0;i&lt;24;i++){
+  152:     vec4 R = uRip[i];
+  153:     float age = mod(uTime - R.z + uLoop, uLoop);</pre></body></html>

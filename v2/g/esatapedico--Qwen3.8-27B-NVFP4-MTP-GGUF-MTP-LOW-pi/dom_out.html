@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>ERRCOUNT=0 | </title></head>
+<body style="margin:0">
+<script src="three.min.js"></script>
+<script src="scene.js"></script>
+<script>
+window.__errors = [];
+window.addEventListener('error', e => window.__errors.push(e.message + ' @' + (e.filename||'') + ':' + e.lineno));
+window.addEventListener('unhandledrejection', e => window.__errors.push('promise: ' + e.reason));
+setTimeout(() => {
+  document.title = 'ERRCOUNT=' + window.__errors.length + ' | ' + window.__errors.slice(0,3).join(' ;; ');
+}, 8000);
+</script>
+
+</body></html>

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"></head>
+<body style="margin:0">
+<script>
+window.__logs = [];
+const oe = console.error.bind(console), ow = console.warn.bind(console);
+console.error = (...a) => { window.__logs.push('E:' + a.join(' ').slice(0, 3000)); oe(...a); };
+console.warn = (...a) => { window.__logs.push('W:' + a.join(' ').slice(0, 1200)); ow(...a); };
+window.addEventListener('error', e => window.__logs.push('WINERR:' + e.message));
+</script>
+<script src="three.min.js"></script>
+<script src="scene.js"></script><canvas data-engine="three.js r160" width="1280" height="657" style="display: block; width: 1280px; height: 657px;"></canvas>
+<script>
+setTimeout(() => {
+  const div = document.createElement('pre');
+  div.id = 'dbg';
+  div.textContent = 'LOGS(' + window.__logs.length + '):\n' + window.__logs.join('\n---\n');
+  document.body.appendChild(div);
+}, 1500);
+</script>
+
+<pre id="dbg">LOGS(1):
+W:Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation</pre></body></html>

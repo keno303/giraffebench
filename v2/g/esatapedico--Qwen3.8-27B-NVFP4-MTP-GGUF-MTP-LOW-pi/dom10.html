@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"></head>
+<body style="margin:0">
+<script>window.addEventListener('error', e => { document.title = 'HERR:' + e.message; });</script>
+<script src="three.min.js"></script>
+<script src="scene.js"></script><canvas data-engine="three.js r160" width="1280" height="657" style="display: block; width: 1280px; height: 657px;"></canvas>
+<script>
+setTimeout(() => {
+  const g = window.__giraffe;
+  if (!g) { document.title = 'NO_GIRAFFE'; return; }
+  const V = new THREE.Vector3();
+  function snap(an, t, who) {
+    g.step(t);
+    const rows = an.legs.map((leg, i) => {
+      const w = leg.hoof.getWorldPosition(V.clone());
+      const dev = (w.y - leg.hoof.geometry.parameters.height / 2 - g.groundH(w.x, w.z)).toFixed(2);
+      const l = leg.last || {};
+      return `L${i}[d=${dev}st=${l.stance}ph=${(l.phase||0).toFixed(2)}cl=${l.clamped}d0=${(l.dist0||0).toFixed(2)}p=${leg.plantWorld ? leg.plantWorld.x.toFixed(1) + ',' + leg.plantWorld.z.toFixed(1) : '-'}]`;
+    });
+    return who + ' t' + t.toFixed(2) + ' r(' + an.root.position.x.toFixed(1) + ',' + an.root.position.y.toFixed(2) + ',' + an.root.position.z.toFixed(1) + ') ' + rows.join(' ');
+  }
+  const a = snap(g.calfAnim, 3.0, 'C');
+  const b = snap(g.calfAnim, 15.7, 'C');
+  const c = snap(g.motherAnim, 2.8, 'M');
+  const div = document.createElement('pre'); div.id = 'dbg';
+  div.textContent = a + '\n' + b + '\n' + c;
+  document.body.appendChild(div);
+}, 1500);
+</script>
+
+<pre id="dbg">C t3.00 r(6.1,-0.06,-5.1) L0[d=0.00st=falseph=0.85cl=trued0=0.93p=9.2,-2.4] L1[d=-0.02st=trueph=0.35cl=falsed0=0.91p=5.6,-5.1] L2[d=0.01st=trueph=0.35cl=falsed0=0.83p=6.6,-5.1] L3[d=0.01st=falseph=0.85cl=falsed0=0.83p=9.2,-1.4]
+C t15.70 r(-4.9,0.04,-5.9) L0[d=0.06st=trueph=0.11cl=trued0=0.98p=-5.3,-5.8] L1[d=0.36st=falseph=0.61cl=trued0=1.53p=5.6,-5.1] L2[d=0.08st=falseph=0.61cl=trued0=1.04p=6.6,-5.1] L3[d=0.00st=trueph=0.11cl=trued0=0.93p=-4.4,-6.1]
+M t2.80 r(2.6,-0.04,-3.2) L0[d=-0.00st=trueph=0.20cl=trued0=1.32p=2.0,-3.4] L1[d=0.05st=falseph=0.70cl=trued0=1.33p=1.6,-3.5] L2[d=0.04st=falseph=0.70cl=falsed0=1.26p=2.9,-3.1] L3[d=-0.01st=trueph=0.20cl=falsed0=1.25p=3.3,-3.0]</pre></body></html>

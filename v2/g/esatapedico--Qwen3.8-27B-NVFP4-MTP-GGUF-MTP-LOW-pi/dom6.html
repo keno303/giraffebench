@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"></head>
+<body style="margin:0">
+<script>window.addEventListener('error', e => { document.title = 'HERR:' + e.message; });</script>
+<script src="three.min.js"></script>
+<script src="scene.js"></script><canvas data-engine="three.js r160" width="1280" height="657" style="display: block; width: 1280px; height: 657px;"></canvas>
+<script>
+setTimeout(() => {
+  const g = window.__giraffe;
+  if (!g) { document.title = 'NO_GIRAFFE'; return; }
+  const V = new THREE.Vector3();
+  function snap(an, t, who) {
+    g.step(t);
+    const rows = an.legs.map((leg, i) => {
+      const w = leg.hoof.getWorldPosition(V.clone());
+      const dev = (w.y - leg.hoof.geometry.parameters.height / 2 - g.groundH(w.x, w.z)).toFixed(2);
+      const l = leg.last || {};
+      return `L${i}[dev=${dev} st=${l.stance} ph=${(l.phase||0).toFixed(2)} clamp=${l.clamped} d0=${(l.dist0||0).toFixed(2)} d1=${(l.dist1||0).toFixed(2)} plant=${leg.plantWorld ? '(' + leg.plantWorld.x.toFixed(1) + ',' + leg.plantWorld.z.toFixed(1) + 'y' + g.groundH(leg.plantWorld.x, leg.plantWorld.z).toFixed(2) + ')' : '-'}]`;
+    });
+    return who + ' t' + t + ' r(' + an.root.position.x.toFixed(1) + ',' + an.root.position.y.toFixed(2) + ',' + an.root.position.z.toFixed(1) + ') ' + rows.join(' ');
+  }
+  const a = snap(g.motherAnim, 1.0, 'M');
+  const b = snap(g.calfAnim, 3.87, 'C');
+  const div = document.createElement('pre'); div.id = 'dbg';
+  div.textContent = a + '\n' + b;
+  document.body.appendChild(div);
+}, 1500);
+</script>
+
+<pre id="dbg">M t1 r(7.1,0.14,-3.1) L0[dev=0.08 st=false ph=0.61 clamp=true d0=1.41 d1=1.31 plant=(7.3,-3.3y0.09)] L1[dev=0.00 st=true ph=0.11 clamp=true d0=1.39 d1=1.31 plant=(6.5,-3.5y0.02)] L2[dev=0.32 st=true ph=0.11 clamp=true d0=1.92 d1=1.31 plant=(6.5,-3.5y0.02)] L3[dev=0.16 st=false ph=0.61 clamp=true d0=1.52 d1=1.31 plant=(7.3,-3.3y0.09)]
+C t3.87 r(2.4,-0.02,-4.4) L0[dev=0.83 st=false ph=0.63 clamp=true d0=6.53 d1=0.92 plant=(9.5,-3.3y0.20)] L1[dev=0.83 st=true ph=0.13 clamp=true d0=6.51 d1=0.92 plant=(8.8,-3.2y0.21)] L2[dev=0.81 st=true ph=0.13 clamp=true d0=7.55 d1=0.92 plant=(9.6,-2.2y0.28)] L3[dev=0.76 st=false ph=0.63 clamp=true d0=5.41 d1=0.92 plant=(8.9,-2.1y0.29)]</pre></body></html>

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"></head>
+<body style="margin:0">
+<script src="three.min.js"></script>
+<script src="scene.js"></script><canvas data-engine="three.js r160" width="1280" height="657" style="display: block; width: 1280px; height: 657px;"></canvas>
+<script>
+window.__errors = [];
+window.addEventListener('error', e => window.__errors.push(e.message));
+const logs = [];
+function read(label) {
+  const g = window.__giraffe;
+  if (!g) { logs.push(label + ': NO_GIRAFFE'); return; }
+  const m = g.mother, c = g.calf, mo = g.mouth, mh = g.motherHead, ch2 = g.calfHead;
+  const dist = Math.hypot(m.x - c.x, m.z - c.z);
+  logs.push(label + ' M[' + m.x.toFixed(2) + ',' + m.y.toFixed(2) + ',' + m.z.toFixed(2) + ']' +
+    ' C[' + c.x.toFixed(2) + ',' + c.y.toFixed(2) + ',' + c.z.toFixed(2) + '] d=' + dist.toFixed(2) +
+    ' MOUTH[' + mo.x.toFixed(2) + ',' + mo.y.toFixed(2) + ',' + mo.z.toFixed(2) + ']' +
+    ' MHeadY=' + mh.y.toFixed(2) + ' CHeadY=' + ch2.y.toFixed(2));
+}
+const seq = [1.0, 3.5, 4.6, 6.0, 8.0, 11.2, 12.3, 14.5, 17.0, 19.4];
+let i = 0;
+function step() {
+  if (window.__errors.length) {
+    document.title = 'ERRS:' + window.__errors.slice(0,3).join(';') + ' || ' + logs.join(' || ');
+    return;
+  }
+  if (i >= seq.length) {
+    document.title = 'OK || ' + logs.join(' || ');
+    return;
+  }
+  const t = seq[i];
+  window.__forceT = t;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    read('t' + t);
+    i++;
+    requestAnimationFrame(step);
+  }));
+}
+requestAnimationFrame(step);
+</script>
+
+</body></html>

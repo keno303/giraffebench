@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"></head>
+<body style="margin:0">
+<script>window.addEventListener('error', e => { document.title = 'HERR:' + e.message; });</script>
+<script src="three.min.js"></script>
+<script src="scene.js"></script><canvas data-engine="three.js r160" width="1280" height="657" style="display: block; width: 1280px; height: 657px;"></canvas>
+<script>
+setTimeout(() => {
+  const g = window.__giraffe;
+  if (!g) { document.title = 'NO_GIRAFFE'; return; }
+  const V = new THREE.Vector3();
+  let title = '';
+  for (const t of [14.5, 15.0, 15.5, 16.0, 16.5, 17.0, 19.4]) {
+    g.step(t);
+    const an = g.motherAnim;
+    const rows = an.legs.map((leg, i) => {
+      const w = leg.hoof.getWorldPosition(V.clone());
+      const gnd = g.groundH(w.x, w.z);
+      const dev = (w.y - leg.hoof.geometry.parameters.height / 2 - gnd).toFixed(2);
+      return 'L' + i + (leg.plantWorld ? 'p(' + leg.plantWorld.x.toFixed(1) + ',' + leg.plantWorld.z.toFixed(1) + ',y' + g.groundH(leg.plantWorld.x, leg.plantWorld.z).toFixed(2) + ')' : 'p(-)') +
+        ' ws=' + leg.wasStance + ' dev=' + dev;
+    });
+    title += 't' + t + ':r(' + an.root.position.x.toFixed(1) + ',' + an.root.position.z.toFixed(1) + ',y' + an.root.position.y.toFixed(2) + ') ' + rows.join(' ') + '\n';
+  }
+  const div = document.createElement('pre');
+  div.id = 'dbg'; div.textContent = title;
+  document.body.appendChild(div);
+}, 1500);
+</script>
+
+<pre id="dbg">t14.5:r(-5.9,-3.2,y-0.07) L0p(7.3,-3.3,y0.09) ws=true dev=1.10 L1p(-) ws=false dev=0.04 L2p(-) ws=false dev=0.16 L3p(7.3,-3.3,y0.09) ws=true dev=1.06
+t15:r(-6.9,0.2,y-0.02) L0p(7.3,-3.3,y0.09) ws=true dev=1.16 L1p(-) ws=false dev=0.31 L2p(-) ws=false dev=-0.05 L3p(7.3,-3.3,y0.09) ws=true dev=1.11
+t15.5:r(-5.5,3.7,y-0.03) L0p(7.3,-3.3,y0.09) ws=true dev=1.15 L1p(-) ws=false dev=0.30 L2p(-) ws=false dev=-0.07 L3p(7.3,-3.3,y0.09) ws=true dev=1.09
+t16:r(-2.3,5.8,y-0.01) L0p(7.3,-3.3,y0.09) ws=true dev=1.15 L1p(-) ws=false dev=0.30 L2p(-) ws=false dev=-0.03 L3p(7.3,-3.3,y0.09) ws=true dev=1.11
+t16.5:r(1.5,6.1,y-0.01) L0p(7.3,-3.3,y0.09) ws=true dev=1.14 L1p(-) ws=false dev=0.31 L2p(-) ws=false dev=-0.05 L3p(7.3,-3.3,y0.09) ws=true dev=1.08
+t17:r(4.8,4.8,y-0.01) L0p(7.3,-3.3,y0.09) ws=false dev=0.60 L1p(5.3,4.4,y0.03) ws=true dev=-0.00 L2p(5.3,4.4,y0.03) ws=true dev=0.29 L3p(7.3,-3.3,y0.09) ws=false dev=0.74
+t19.4:r(7.5,-2.5,y0.15) L0p(7.9,-3.2,y0.16) ws=true dev=-0.04 L1p(6.9,-3.1,y0.05) ws=true dev=0.10 L2p(8.1,-1.8,y0.23) ws=true dev=0.03 L3p(7.2,-1.6,y0.08) ws=true dev=0.00
+</pre></body></html>

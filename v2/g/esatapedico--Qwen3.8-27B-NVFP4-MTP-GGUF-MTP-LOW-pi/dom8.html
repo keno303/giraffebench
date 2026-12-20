@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"></head>
+<body style="margin:0">
+<script>window.addEventListener('error', e => { document.title = 'HERR:' + e.message; });</script>
+<script src="three.min.js"></script>
+<script src="scene.js"></script><canvas data-engine="three.js r160" width="1280" height="657" style="display: block; width: 1280px; height: 657px;"></canvas>
+<script>
+setTimeout(() => {
+  const g = window.__giraffe;
+  if (!g) { document.title = 'NO_GIRAFFE'; return; }
+  const V = new THREE.Vector3();
+  function snap(an, t, who) {
+    g.step(t);
+    const rows = an.legs.map((leg, i) => {
+      const w = leg.hoof.getWorldPosition(V.clone());
+      const dev = (w.y - leg.hoof.geometry.parameters.height / 2 - g.groundH(w.x, w.z)).toFixed(2);
+      const l = leg.last || {};
+      return `L${i}[d=${dev}st=${l.stance}ph=${(l.phase||0).toFixed(2)}cl=${l.clamped}d0=${(l.dist0||0).toFixed(2)}d1=${(l.dist1||0).toFixed(2)}p=${leg.plantWorld ? leg.plantWorld.x.toFixed(1) + ',' + leg.plantWorld.z.toFixed(1) : '-'}]`;
+    });
+    return who + ' t' + t.toFixed(2) + ' r(' + an.root.position.x.toFixed(1) + ',' + an.root.position.y.toFixed(2) + ',' + an.root.position.z.toFixed(1) + ') ' + rows.join(' ');
+  }
+  const a = snap(g.calfAnim, 0.0, 'C');
+  const b = snap(g.calfAnim, 2.5, 'C');
+  const c = snap(g.calfAnim, 4.0, 'C');
+  const m1 = snap(g.motherAnim, 1.0, 'M');
+  const m2 = snap(g.motherAnim, 14.9, 'M');
+  const div = document.createElement('pre'); div.id = 'dbg';
+  div.textContent = a + '\n' + b + '\n' + c + '\n' + m1 + '\n' + m2;
+  document.body.appendChild(div);
+}, 1500);
+</script>
+
+<pre id="dbg">C t0.00 r(8.9,0.38,0.2) L0[d=-0.00st=trueph=0.33cl=trued0=0.93d1=0.92p=8.9,-0.0] L1[d=0.05st=falseph=0.83cl=trued0=1.00d1=0.92p=9.2,-2.1] L2[d=0.32st=falseph=0.83cl=trued0=1.60d1=0.92p=9.2,-2.1] L3[d=0.15st=trueph=0.33cl=trued0=1.14d1=0.92p=8.9,-0.0]
+C t2.50 r(7.9,0.12,-4.6) L0[d=0.78st=falseph=0.58cl=trued0=4.94d1=0.92p=8.9,-0.0] L1[d=0.06st=trueph=0.08cl=trued0=1.01d1=0.92p=7.7,-4.7] L2[d=0.19st=trueph=0.08cl=trued0=1.20d1=0.92p=7.7,-4.7] L3[d=0.68st=falseph=0.58cl=trued0=3.90d1=0.92p=8.9,-0.0]
+C t4.00 r(3.2,-0.09,-4.8) L0[d=0.00st=trueph=0.31cl=trued0=0.93d1=0.92p=2.9,-4.7] L1[d=0.46st=falseph=0.81cl=trued0=1.92d1=0.92p=7.7,-4.7] L2[d=0.19st=falseph=0.81cl=trued0=1.18d1=0.92p=7.7,-4.7] L3[d=0.15st=trueph=0.31cl=trued0=1.14d1=0.92p=2.9,-4.7]
+M t1.00 r(7.1,0.14,-3.1) L0[d=0.84st=falseph=0.61cl=trued0=5.21d1=1.31p=1.0,-4.3] L1[d=0.00st=trueph=0.11cl=trued0=1.39d1=1.31p=6.5,-3.5] L2[d=0.32st=trueph=0.11cl=trued0=1.92d1=1.31p=6.5,-3.5] L3[d=0.90st=falseph=0.61cl=trued0=5.07d1=1.31p=2.0,-2.9]
+M t14.90 r(-6.8,-0.05,-0.6) L0[d=-0.02st=trueph=0.49cl=falsed0=1.29d1=1.29p=-6.9,0.1] L1[d=-0.04st=falseph=0.99cl=trued0=1.38d1=1.31p=6.5,-3.5] L2[d=0.28st=falseph=0.99cl=trued0=1.91d1=1.31p=6.5,-3.5] L3[d=0.32st=trueph=0.49cl=trued0=1.85d1=1.31p=-6.9,0.1]</pre></body></html>

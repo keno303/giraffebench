@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"></head>
+<body style="margin:0">
+<script>
+const SH = {"wv":"      uniform float uTime, uLoop;\n      uniform vec4 uRip[${RIP_N}];\n      varying vec2 vP;\n      ${RIPPLE_FS}\n      void main(){\n        vP = position.xy;\n        float h = ripH(position.xy) * 0.05;\n        h += 0.010 * sin(position.x * 2.4 + uTime * 0.8) * sin(position.y * 2.1 - uTime * 0.55);\n        vec3 pos = position; pos.y += h;\n        vec4 wp = modelMatrix * vec4(pos, 1.0);\n        vP = wp.xz;\n        gl_Position = projectionMatrix * viewMatrix * wp;\n      }","wf":"      uniform float uTime, uLoop;\n      uniform vec4 uRip[${RIP_N}];\n      uniform vec3 uCam;\n      varying vec2 vP;\n      ${RIPPLE_FS}\n      void main(){\n        vec2 p = vP;\n        float e = 0.07;\n        float h0 = ripH(p), hx = ripH(p + vec2(e,0.0)), hz = ripH(p + vec2(0.0,e));\n        float ha = 0.010 * sin(p.x * 2.4 + uTime * 0.8) * sin(p.y * 2.1 - uTime * 0.55);\n        float hbx = 0.010 * sin((p.x+e) * 2.4 + uTime * 0.8) * sin(p.y * 2.1 - uTime * 0.55);\n        float hbz = 0.010 * sin(p.x * 2.4 + uTime * 0.8) * sin((p.y+e) * 2.1 - uTime * 0.55);\n        vec3 n = normalize(vec3(-(hx - h0 + (hbx - ha)) / e, 1.0, -(hz - h0 + (hbz - ha)) / e));\n        vec3 V = normalize(uCam - vec3(p.x, ${WATER_Y.toFixed(2)}, p.y));\n        vec3 sun = normalize(vec3(0.55, 0.8, 0.3));\n        float fres = pow(1.0 - max(dot(n, V), 0.0), 3.0);\n        vec3 deep = vec3(0.07, 0.28, 0.36), shal = vec3(0.24, 0.54, 0.58);\n        vec3 col = mix(shal, deep, clamp(length(p) / ${WATER_R.toFixed(2)}, 0.0, 1.0));\n        col = mix(col, vec3(0.75, 0.86, 0.93), fres * 0.55);\n        float spec = pow(max(dot(reflect(-sun, n), V), 0.0), 90.0);\n        col += vec3(1.0, 0.95, 0.85) * spec * 0.9;\n        float alpha = 0.86 * (1.0 - smoothstep(${(WATER_R * 0.93).toFixed(2)}, ${WATER_R.toFixed(2)}, length(p)));\n        if(alpha < 0.02) discard;\n        gl_FragColor = vec4(col, alpha);\n      }","sv":"varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }","sf":"      varying vec3 vP;\n      void main(){\n        vec3 d = normalize(vP);\n        float h = clamp(d.y * 1.4 + 0.15, 0.0, 1.0);\n        vec3 zen = vec3(0.36, 0.58, 0.78), hor = vec3(0.93, 0.83, 0.64);\n        vec3 col = mix(hor, zen, pow(h, 0.65));\n        vec3 sunDir = normalize(vec3(0.55, 0.8, 0.3));\n        col += vec3(1.0, 0.85, 0.6) * pow(max(dot(d, sunDir), 0.0), 24.0) * 0.7;\n        gl_FragColor = vec4(col, 1.0);\n      }"};
+</script>
+<script src="three.min.js"></script>
+<script>
+const VERTEX_PREFIX = `precision highp float;
+precision highp int;
+#define attribute in
+#define varying out
+#define texture2D texture
+in highp vec3 position;
+in highp vec3 normal;
+in highp vec2 uv;
+uniform mat4 modelMatrix;
+uniform mat4 modelViewMatrix;
+uniform mat4 projectionMatrix;
+uniform mat4 viewMatrix;
+uniform mat3 normalMatrix;
+uniform vec3 cameraPosition;
+`;
+const FRAG_PREFIX = `precision highp float;
+precision highp int;
+#define varying in
+out highp vec4 pc_fragColor;
+#define gl_FragColor pc_fragColor
+#define texture2D texture
+uniform mat4 viewMatrix;
+uniform vec3 cameraPosition;
+`;
+function report(gl, name, src, type) {
+  const sh = gl.createShader(type);
+  gl.shaderSource(sh, type === gl.VERTEX_SHADER ? VERTEX_PREFIX + src : FRAG_PREFIX + src);
+  gl.compileShader(sh);
+  if (gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+    return name + ': COMPILE_OK';
+  }
+  return name + ': COMPILE_FAIL: ' + (gl.getShaderInfoLog(sh) || '?').slice(0, 300);
+}
+function testProgram(gl, name, vs, fs) {
+  const v = gl.createShader(gl.VERTEX_SHADER);
+  gl.shaderSource(v, VERTEX_PREFIX + vs); gl.compileShader(v);
+  const f = gl.createShader(gl.FRAGMENT_SHADER);
+  gl.shaderSource(f, FRAG_PREFIX + fs); gl.compileShader(f);
+  const p = gl.createProgram();
+  gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+    return name + ': LINK_FAIL: ' + (gl.getProgramInfoLog(p) || '?').slice(0, 400);
+  }
+  gl.validateProgram(p);
+  const ok = gl.getProgramParameter(p, gl.VALIDATE_STATUS);
+  return name + ': link_ok validate=' + ok + (ok ? '' : ' LOG: ' + (gl.getProgramInfoLog(p) || '?').slice(0, 600));
+}
+window.addEventListener('load', () => {
+  setTimeout(() => {
+    const cv = document.createElement('canvas');
+    const gl = cv.getContext('webgl2');
+    if (!gl) { document.title = 'NO_WEBGL2'; return; }
+    const out = [];
+    out.push(report(gl, 'wv', SH.wv, gl.VERTEX_SHADER));
+    out.push(report(gl, 'wf', SH.wf, gl.FRAGMENT_SHADER));
+    out.push(report(gl, 'sv', SH.sv, gl.VERTEX_SHADER));
+    out.push(report(gl, 'sf', SH.sf, gl.FRAGMENT_SHADER));
+    out.push(testProgram(gl, 'water', SH.wv, SH.wf));
+    out.push(testProgram(gl, 'sky', SH.sv, SH.sf));
+    document.title = out.join(' ## ').slice(0, 2500);
+  }, 500);
+});
+</script>
+</body></html>

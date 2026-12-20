@@ -1,0 +1,2005 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Waterhole</title>
+<style>
+  html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#0d1116; }
+  canvas { display:block; width:100%; height:100%; }
+</style>
+</head>
+<body>
+<script src="https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.min.js"></script>
+<script>if(!window.THREE){document.write('<script src="https://unpkg.com/three@0.150.1/build/three.min.js"><\/script>');}</script>
+<script>if(!window.THREE){document.write('<script src="https://fastly.jsdelivr.net/npm/three@0.150.1/build/three.min.js"><\/script>');}</script>
+<script>
+"use strict";
+(function(){
+if(!window.THREE){ return; }
+var T = THREE;
+
+/* =====================================================================
+   0.  small math helpers
+   ===================================================================== */
+var PI  = Math.PI;
+var TAU = PI*2;
+var D2R = PI/180;
+
+function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+function sat(v){ return v<0?0:(v>1?1:v); }
+function smooth(a,b,x){ var t=sat((x-a)/((b-a)||1e-9)); return t*t*(3-2*t); }
+function lerp(a,b,t){ return a+(b-a)*t; }
+function easeIO(t){ t=sat(t); return t*t*(3-2*t); }
+
+/* piecewise smoothstep keyframe track: keys = [[time,value],...] */
+function track(t, keys){
+  var n = keys.length;
+  if(t<=keys[0][0]) return keys[0][1];
+  if(t>=keys[n-1][0]) return keys[n-1][1];
+  for(var i=1;i<n;i++){
+    if(t<=keys[i][0]){
+      var t0=keys[i-1][0], v0=keys[i-1][1], t1=keys[i][0], v1=keys[i][1];
+      return v0 + (v1-v0)*easeIO((t-t0)/((t1-t0)||1e-9));
+    }
+  }
+  return keys[n-1][1];
+}
+
+/* deterministic value noise */
+function hash2(x,y){
+  var s = Math.sin(x*127.1 + y*311.7) * 43758.5453123;
+  return s - Math.floor(s);
+}
+function vnoise(x,y){
+  var xi=Math.floor(x), yi=Math.floor(y);
+  var xf=x-xi, yf=y-yi;
+  var u=xf*xf*(3-2*xf), v=yf*yf*(3-2*yf);
+  var a=hash2(xi,yi), b=hash2(xi+1,yi), c=hash2(xi,yi+1), d=hash2(xi+1,yi+1);
+  return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;
+}
+function fbm(x,y,oct){
+  var s=0,a=0.5,f=1;
+  for(var i=0;i<oct;i++){ s+=a*vnoise(x*f,y*f); f*=2.03; a*=0.5; }
+  return s;
+}
+/* seeded prng */
+function mkRng(seed){
+  var s = seed>>>0;
+  return function(){
+    s ^= s<<13; s>>>=0; s ^= s>>>17; s ^= s<<5; s>>>=0;
+    return s/4294967296;
+  };
+}
+
+/* =====================================================================
+   1.  world constants + analytic terrain (single source of truth:
+       both the mesh and the animals' feet use groundH)
+   ===================================================================== */
+var LOOP    = 20.0;          // seconds, whole sequence loops
+var WATER_Y = -0.45;         // water surface height
+var LAKE_R  = 7.2;           // radius of the depression
+var BOWL_D  = 1.95;          // depth of the depression
+
+/* rolling plain outside the lake: exactly 0 for r<16 so it blends into the rim */
+function loopDune(x,z){
+  var r = Math.sqrt(x*x+z*z);
+  if(r < 16.0) return 0.0;
+  var s = 1.0 + (r-16.0)/52.0;
+  var a = 0.12*s;
+  var v = Math.sin(x*0.212+0.7)*Math.cos(z*0.176-1.1)
+        + Math.sin(x*0.402-2.2)*Math.cos(z*0.311+0.5)*0.55
+        + Math.sin(x*0.721+1.9)*Math.cos(z*0.632-2.4)*0.25;
+  return a*v;
+}
+function groundH(x,z){
+  var r = Math.sqrt(x*x+z*z);
+  var u = r/LAKE_R; if(u>1) u=1;
+  var ss = u*u*(3-2*u);
+  var h = -BOWL_D*(1-ss);
+  /* low rim around the pan */
+  var dr = (r-7.7)/1.6;
+  h += 0.28*Math.exp(-dr*dr);
+  /* undulation, fading out inside the pan so the lake floor stays smooth */
+  var k = smooth(2.2, 9.5, r);
+  h += (fbm(x*0.107+11.3, z*0.107-4.7, 4)-0.5)*1.55*k;
+  h += (fbm(x*0.52-3.1, z*0.52+8.2, 3)-0.5)*0.30*k;
+  h += (fbm(x*1.7+1.9, z*1.7+2.6, 2)-0.5)*0.09*smooth(1.0,5.0,r);
+  h += loopDune(x,z);
+  return h;
+}
+/* depth of water above the ground at (x,z); <=0 means dry */
+function waterDepth(x,z){ return WATER_Y - groundH(x,z); }
+
+/* =====================================================================
+   2.  renderer / scene / lights
+   ===================================================================== */
+var SUN_DIR = new T.Vector3(0.60, 0.44, 0.66).normalize();   // direction TOWARD the sun
+var FOG_COL = new T.Color(0xc2b6a4);
+var FOG_D   = 0.0088;
+
+var renderer, scene, camera;
+
+function initRenderer(){
+  renderer = new T.WebGLRenderer({ antialias:true, powerPreference:'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputEncoding = T.sRGBEncoding;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.04;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  document.body.appendChild(renderer.domElement);
+
+  scene = new T.Scene();
+  scene.fog = new T.FogExp2(FOG_COL.getHex(), FOG_D);
+
+  camera = new T.PerspectiveCamera(42, window.innerWidth/window.innerHeight, 0.12, 620);
+  camera.position.set(14, 8, 16);
+}
+
+var sun, hemi, bounce;
+function initLights(){
+  hemi = new T.HemisphereLight(0xbcd0e0, 0x6a5a42, 0.62);
+  scene.add(hemi);
+
+  sun = new T.DirectionalLight(0xffe6c4, 1.55);
+  sun.position.copy(SUN_DIR).multiplyScalar(46);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048,2048);
+  sun.shadow.camera.near = 1;
+  sun.shadow.camera.far  = 130;
+  sun.shadow.camera.left = -17; sun.shadow.camera.right = 17;
+  sun.shadow.camera.top  =  17; sun.shadow.camera.bottom= -17;
+  sun.shadow.bias = -0.0007;
+  sun.shadow.normalBias = 0.022;
+  scene.add(sun);
+  scene.add(sun.target);
+
+  bounce = new T.DirectionalLight(0xa9b8c6, 0.30);
+  bounce.position.set(-SUN_DIR.z, 0.35, SUN_DIR.x).multiplyScalar(30);
+  scene.add(bounce);
+}
+
+/* =====================================================================
+   3.  sky dome (procedural gradient + sun haze)
+   ===================================================================== */
+function initSky(){
+  var mat = new T.ShaderMaterial({
+    side: T.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      uSun: { value: SUN_DIR.clone() },
+      uTop: { value: new T.Color(0x5f86ad) },
+      uHor: { value: new T.Color(0xd8c3a2) },
+      uLow: { value: new T.Color(0x9c8f7c) }
+    },
+    vertexShader: [
+      'varying vec3 vP;',
+      'void main(){ vP = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }'
+    ].join('\n'),
+    fragmentShader: [
+      'uniform vec3 uSun; uniform vec3 uTop; uniform vec3 uHor; uniform vec3 uLow;',
+      'varying vec3 vP;',
+      'void main(){',
+      '  vec3 d = normalize(vP);',
+      '  float h = d.y;',
+      '  vec3 c = mix(uHor, uTop, pow(smoothstep(-0.02,0.55,h),0.75));',
+      '  c = mix(uLow, c, smoothstep(-0.30,-0.01,h));',
+      '  float sd = max(dot(d,uSun),0.0);',
+      '  c += vec3(1.0,0.86,0.66)*pow(sd,180.0)*0.85;',
+      '  c += vec3(1.0,0.80,0.58)*pow(sd,9.0)*0.16;',
+      '  c += vec3(0.7,0.72,0.75)*pow(max(0.0,1.0-abs(h)*3.2),3.0)*0.05;',
+      '  gl_FragColor = vec4(c,1.0);',
+      '}'
+    ].join('\n')
+  });
+  var dome = new T.Mesh(new T.SphereGeometry(300, 40, 24), mat);
+  dome.frustumCulled = false;
+  scene.add(dome);
+}
+
+/* =====================================================================
+   4.  terrain meshes
+   ===================================================================== */
+function terrainRGB(x,z,h,out){
+  var r = Math.sqrt(x*x+z*z);
+  var dust = fbm(x*0.061+3.7, z*0.061-1.2, 3);
+  var fine = fbm(x*0.85-8.1, z*0.85+5.3, 2);
+  /* dry dusty sand -> dusty olive grass */
+  var g = smooth(0.44,0.72,dust) * (0.55+0.45*smooth(6.0,26.0,r));
+  var cr = lerp(0.615,0.435,g) + (fine-0.5)*0.055;
+  var cg = lerp(0.520,0.470,g) + (fine-0.5)*0.055;
+  var cb = lerp(0.372,0.290,g) + (fine-0.5)*0.045;
+  /* baked, trodden ground on the game trail around the pan */
+  var trail = Math.exp(-Math.pow((r-7.1)/1.9,2)) * 0.34 * smooth(4.2,6.0,r);
+  cr = lerp(cr,0.475,trail); cg = lerp(cg,0.395,trail); cb = lerp(cb,0.285,trail);
+  /* wet / muddy shoreline band and lake bottom */
+  var wd = WATER_Y - h;
+  var wet = smooth(-0.18,0.10,wd);
+  cr = lerp(cr,0.300,wet); cg = lerp(cg,0.252,wet); cb = lerp(cb,0.190,wet);
+  var deep = smooth(0.05,1.05,wd);
+  cr = lerp(cr,0.185,deep); cg = lerp(cg,0.163,deep); cb = lerp(cb,0.128,deep);
+  /* sun-baked brightening on high ground */
+  var hi = smooth(0.6,2.4,h)*0.10;
+  cr += hi; cg += hi*0.9; cb += hi*0.7;
+  out[0]=cr; out[1]=cg; out[2]=cb;
+}
+
+function paintTerrainGeo(geo){
+  var pos = geo.attributes.position;
+  var n = pos.count;
+  var col = new Float32Array(n*3);
+  var c = [0,0,0];
+  for(var i=0;i<n;i++){
+    var x = pos.getX(i), z = pos.getZ(i);
+    var h = groundH(x,z);
+    pos.setY(i,h);
+    terrainRGB(x,z,h,c);
+    col[i*3]=c[0]; col[i*3+1]=c[1]; col[i*3+2]=c[2];
+  }
+  geo.setAttribute('color', new T.Float32BufferAttribute(col,3));
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+}
+
+var terrainMat;
+function initTerrain(){
+  terrainMat = new T.MeshStandardMaterial({ vertexColors:true, roughness:0.96, metalness:0.0 });
+
+  var near = new T.PlaneGeometry(46,46,180,180);
+  paintTerrainGeo(near);
+  var mn = new T.Mesh(near, terrainMat);
+  mn.receiveShadow = true;
+  scene.add(mn);
+
+  var far = new T.RingGeometry(25.05, 210, 150, 22);
+  far.rotateX(-PI/2);
+  {
+    var pos = far.attributes.position;
+    var n = pos.count;
+    var col = new Float32Array(n*3);
+    var c=[0,0,0];
+    for(var i=0;i<n;i++){
+      var x=pos.getX(i), z=pos.getZ(i);
+      var h = groundH(x,z) - 0.02;
+      pos.setY(i,h);
+      terrainRGB(x,z,h,c);
+      col[i*3]=c[0]; col[i*3+1]=c[1]; col[i*3+2]=c[2];
+    }
+    far.setAttribute('color', new T.Float32BufferAttribute(col,3));
+    pos.needsUpdate = true;
+    far.computeVertexNormals();
+  }
+  var mf = new T.Mesh(far, terrainMat);
+  mf.receiveShadow = false;
+  scene.add(mf);
+}
+
+/* =====================================================================
+   5.  water: polar disc that exactly matches the wiggly shoreline,
+       rippled in the vertex shader by a list of touch events
+   ===================================================================== */
+var MAXRIP = 26;
+var waterUni;
+var waterMesh;
+
+function shorelineRadii(sect){
+  var rs = new Float32Array(sect);
+  for(var s=0;s<sect;s++){
+    var th = s/sect*TAU;
+    var dx = Math.cos(th), dz = Math.sin(th);
+    var lo = 2.0, hi = 7.0;
+    for(var k=0;k<34;k++){
+      var mid=(lo+hi)*0.5;
+      if(groundH(dx*mid,dz*mid) < WATER_Y) lo=mid; else hi=mid;
+    }
+    rs[s] = Math.max(0.8,(lo+hi)*0.5 - 0.03);
+  }
+  for(var pass=0;pass<4;pass++){
+    var cp = new Float32Array(sect);
+    for(var s2=0;s2<sect;s2++){
+      cp[s2] = (rs[(s2-1+sect)%sect] + rs[s2]*2 + rs[(s2+1)%sect])/4;
+    }
+    rs = cp;
+  }
+  return rs;
+}
+
+function buildWater(){
+  var SECT = 150, RING = 62;
+  var rs = shorelineRadii(SECT);
+  var nv = (RING+1)*(SECT+1);
+  var positions = new Float32Array(nv*3);
+  var normals   = new Float32Array(nv*3);
+  var uvs       = new Float32Array(nv*2);
+  var depths    = new Float32Array(nv);
+  var idx = [];
+  var vi = 0;
+  for(var i=0;i<=RING;i++){
+    var fr = 0.015 + 0.985*(i/RING);
+    for(var s=0;s<=SECT;s++){
+      var ss = s%SECT;
+      var th = ss/SECT*TAU;
+      var r  = fr*rs[ss];
+      var x = Math.cos(th)*r, z = Math.sin(th)*r;
+      positions[vi*3]=x; positions[vi*3+1]=WATER_Y; positions[vi*3+2]=z;
+      normals[vi*3]=0; normals[vi*3+1]=1; normals[vi*3+2]=0;
+      uvs[vi*2]=s/SECT; uvs[vi*2+1]=i/RING;
+      depths[vi] = Math.max(0, WATER_Y - groundH(x,z));
+      vi++;
+    }
+  }
+  for(var ri=0;ri<RING;ri++){
+    for(var si=0;si<SECT;si++){
+      var a = ri*(SECT+1)+si, b=a+1, c2=a+(SECT+1), d=c2+1;
+      idx.push(a,c2,b);
+      idx.push(b,c2,d);
+    }
+  }
+  var geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(positions,3));
+  geo.setAttribute('normal',   new T.Float32BufferAttribute(normals,3));
+  geo.setAttribute('uv',       new T.Float32BufferAttribute(uvs,2));
+  geo.setAttribute('aDepth',   new T.Float32BufferAttribute(depths,1));
+  geo.setIndex(idx);
+
+  waterUni = {
+    uTime:   { value: 0 },
+    uSun:    { value: SUN_DIR.clone() },
+    uFogCol: { value: FOG_COL.clone() },
+    uFogD:   { value: FOG_D },
+    uRipA:   { value: new Float32Array(MAXRIP*4) },
+    uRipB:   { value: new Float32Array(MAXRIP*2) }
+  };
+
+  var mat = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: waterUni,
+    vertexShader: [
+      'attribute float aDepth;',
+      'uniform float uTime;',
+      'uniform vec4 uRipA['+MAXRIP+'];',
+      'uniform vec2 uRipB['+MAXRIP+'];',
+      'varying vec3 vPos; varying vec3 vNrm; varying float vDep;',
+      'float field(vec2 p, out vec2 grad){',
+      '  float h=0.0; grad=vec2(0.0);',
+      '  for(int i=0;i<'+MAXRIP+';i++){',
+      '    vec4 A=uRipA[i]; vec2 B=uRipB[i];',
+      '    if(A.w<=0.0) continue;',
+      '    float age=uTime-A.z;',
+      '    if(age<0.0 || age>3.4) continue;',
+      '    vec2 dv=p-A.xy; float d=length(dv);',
+      '    float front=B.y*age;',
+      '    if(d>front+B.x) continue;',
+      '    float k=6.2831853/max(B.x,0.02);',
+      '    float ph=k*(d-front);',
+      '    float env=A.w*exp(-1.05*age)*exp(-0.42*d)*smoothstep(0.0,0.09,age)',
+      '             *(1.0-smoothstep(front*0.5,front+B.x,d));',
+      '    h += sin(ph)*env;',
+      '    grad += cos(ph)*k*env*(dv/max(d,1e-4));',
+      '  }',
+      '  float a1=(p.x*3.6+p.y*2.3)+uTime*2.19911;',
+      '  float a2=(p.x*7.1-p.y*5.6)-uTime*3.14159;',
+      '  h += 0.0065*sin(a1)+0.0038*sin(a2)+0.0022*sin((p.x*13.3+p.y*9.7)+uTime*5.02655);',
+      '  grad += vec2(0.0234*cos(a1)+0.0266*cos(a2)+0.0293*cos((p.x*13.3+p.y*9.7)+uTime*5.02655),',
+      '               0.0149*cos(a1)-0.0213*cos(a2)+0.0214*cos((p.x*13.3+p.y*9.7)+uTime*5.02655));',
+      '  return h;',
+      '}',
+      'void main(){',
+      '  vec3 p = position;',
+      '  vec2 g; float h = field(p.xz, g);',
+      '  p.y += h;',
+      '  vNrm = normalize(vec3(-g.x,1.0,-g.y));',
+      '  vDep = aDepth;',
+      '  vec4 wp = modelMatrix*vec4(p,1.0);',
+      '  vPos = wp.xyz;',
+      '  gl_Position = projectionMatrix*viewMatrix*wp;',
+      '}'
+    ].join('\n'),
+    fragmentShader: [
+      'uniform vec3 uSun; uniform vec3 uFogCol; uniform float uFogD;',
+      'varying vec3 vPos; varying vec3 vNrm; varying float vDep;',
+      'void main(){',
+      '  vec3 N = normalize(vNrm);',
+      '  vec3 V = normalize(cameraPosition-vPos);',
+      '  float fres = pow(1.0-max(dot(N,V),0.0),4.0);',
+      '  float dep = vDep;',
+      '  vec3 mud = mix(vec3(0.315,0.268,0.203), vec3(0.115,0.135,0.115), smoothstep(0.06,0.95,dep));',
+      '  float sss = exp(-dep*1.35);',
+      '  vec3 body = mix(vec3(0.045,0.078,0.078), mud*1.25, sss);',
+      '  float lit = 0.55+0.45*max(dot(N,uSun),0.0);',
+      '  body *= lit;',
+      '  vec3 sky = mix(vec3(0.52,0.60,0.66), vec3(0.90,0.79,0.63), pow(max(dot(V,uSun),0.0),7.0));',
+      '  vec3 col = mix(body, sky, clamp(0.12+0.84*fres,0.0,1.0));',
+      '  vec3 H = normalize(uSun+V);',
+      '  col += vec3(1.0,0.94,0.82)*pow(max(dot(N,H),0.0),150.0)*1.7;',
+      '  col += vec3(1.0,0.92,0.78)*pow(max(dot(N,H),0.0),16.0)*0.05;',
+      '  float foam = smoothstep(0.085,0.0,dep);',
+      '  col = mix(col, vec3(0.70,0.655,0.545), foam*0.55);',
+      '  float dist = length(cameraPosition-vPos);',
+      '  float f = 1.0-exp(-pow(uFogD*dist,2.0));',
+      '  col = mix(col, uFogCol, f);',
+      '  float alpha = clamp(0.30+dep*1.35,0.0,0.94)*(1.0-foam*0.35);',
+      '  gl_FragColor = vec4(col, alpha);',
+      '}'
+    ].join('\n')
+  });
+
+  waterMesh = new T.Mesh(geo, mat);
+  waterMesh.renderOrder = 2;
+  scene.add(waterMesh);
+}
+
+/* =====================================================================
+   6.  props: rocks, acacia trees, dry grass, reeds, branches
+   ===================================================================== */
+var rngProps = mkRng(90210);
+
+function noisyBlob(rBase, seed, rough){
+  var g = new T.IcosahedronGeometry(rBase, 1);
+  var pos = g.attributes.position;
+  var r = mkRng(seed);
+  for(var i=0;i<pos.count;i++){
+    var x=pos.getX(i), y=pos.getY(i), z=pos.getZ(i);
+    var n = 1 + (hash2(x*3.1+seed, z*2.7-y*1.9)-0.5)*rough;
+    pos.setXYZ(i, x*n, y*n*0.82, z*n);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+function initRocks(){
+  var mat = new T.MeshStandardMaterial({ color:0x8b8377, roughness:0.92, metalness:0.0, flatShading:true });
+  var mat2= new T.MeshStandardMaterial({ color:0x6f6559, roughness:0.95, metalness:0.0, flatShading:true });
+  for(var i=0;i<34;i++){
+    var th = rngProps()*TAU;
+    var r  = 3.4 + Math.pow(rngProps(),0.6)*16.0;
+    var x = Math.cos(th)*r, z = Math.sin(th)*r;
+    var sz = 0.18 + Math.pow(rngProps(),2)*1.25;
+    var m = new T.Mesh(noisyBlob(sz, 1000+i, 0.55), rngProps()<0.5?mat:mat2);
+    var h = groundH(x,z);
+    m.position.set(x, h + sz*(0.10+rngProps()*0.18), z);
+    m.rotation.set(rngProps()*0.7, rngProps()*TAU, rngProps()*0.5);
+    m.castShadow = true; m.receiveShadow = true;
+    scene.add(m);
+  }
+}
+
+function makeAcacia(x,z,scale,seed){
+  var g = new T.Group();
+  var r = mkRng(seed);
+  var bark = new T.MeshStandardMaterial({ color:0x5b4a38, roughness:0.95, metalness:0 });
+  var leaf = new T.MeshStandardMaterial({ color:0x53603a, roughness:0.9, metalness:0, flatShading:true });
+  var leaf2= new T.MeshStandardMaterial({ color:0x465430, roughness:0.9, metalness:0, flatShading:true });
+
+  var hTrunk = 3.4*scale;
+  var pts = [];
+  var bendx = (r()-0.5)*0.5, bendz=(r()-0.5)*0.5;
+  for(var i=0;i<=5;i++){
+    var f=i/5;
+    pts.push(new T.Vector3(bendx*f*f, f*hTrunk, bendz*f*f));
+  }
+  for(var s=0;s<5;s++){
+    var a=pts[s], b=pts[s+1];
+    var len = a.distanceTo(b);
+    var seg = new T.Mesh(new T.CylinderGeometry(0.16*scale*(1-s*0.13), 0.16*scale*(1-(s+1)*0.13), len, 7), bark);
+    seg.position.copy(a).lerp(b,0.5);
+    seg.lookAt(b);
+    seg.rotateX(PI/2);
+    seg.castShadow = true;
+    g.add(seg);
+  }
+  var nBr = 4+Math.floor(r()*3);
+  for(var k=0;k<nBr;k++){
+    var ang = r()*TAU;
+    var up = 0.45+r()*0.35;
+    var blen = (1.6+r()*1.4)*scale;
+    var from = pts[4].clone();
+    var to = from.clone().add(new T.Vector3(Math.cos(ang)*blen*Math.cos(up*1.1), blen*Math.sin(up), Math.sin(ang)*blen*Math.cos(up*1.1)));
+    var bl = from.distanceTo(to);
+    var bm = new T.Mesh(new T.CylinderGeometry(0.07*scale,0.11*scale,bl,6), bark);
+    bm.position.copy(from).lerp(to,0.5);
+    bm.lookAt(to); bm.rotateX(PI/2);
+    bm.castShadow = true;
+    g.add(bm);
+    var nc = 1+Math.floor(r()*2);
+    for(var c2=0;c2<nc;c2++){
+      var cm = new T.Mesh(noisyBlob((0.85+r()*0.7)*scale, seed+k*7+c2, 0.4), r()<0.5?leaf:leaf2);
+      cm.position.copy(from.clone().lerp(to,0.55+0.45*r())).add(new T.Vector3(0,(0.35+r()*0.35)*scale,0));
+      cm.scale.y = 0.42;
+      cm.castShadow = true;
+      g.add(cm);
+    }
+  }
+  var h = groundH(x,z);
+  g.position.set(x,h,z);
+  g.rotation.y = r()*TAU;
+  return g;
+}
+
+function initTrees(){
+  var spots = [
+    [-14.5,-9.0,1.15],[-9.5,15.0,1.0],[16.5,9.5,1.25],[12.0,-14.0,0.95],
+    [24.0,-3.0,1.4],[-22.0,4.0,1.3],[6.0,24.0,1.2],[-5.0,-22.0,1.1],
+    [30.0,18.0,1.6],[-30.0,-16.0,1.5],[34.0,-12.0,1.7],[-16.0,30.0,1.55]
+  ];
+  for(var i=0;i<spots.length;i++){
+    scene.add(makeAcacia(spots[i][0],spots[i][1],spots[i][2], 500+i*37));
+  }
+}
+
+function bladeClusterGeo(){
+  var g = new T.BufferGeometry();
+  var v=[], n=[], uv=[], idx=[];
+  var r = mkRng(77);
+  for(var b=0;b<5;b++){
+    var a = r()*TAU;
+    var hh = 0.16+r()*0.30;
+    var w  = 0.016+r()*0.014;
+    var dx = Math.cos(a), dz = Math.sin(a);
+    var lean = 0.25+r()*0.35;
+    var base = v.length/3;
+    v.push(-dz*w,0,dx*w);        n.push(dx,0,dz);
+    v.push( dz*w,0,-dx*w);       n.push(dx,0,dz);
+    v.push(dx*lean*hh, hh, dz*lean*hh); n.push(dx,0,dz);
+    uv.push(0,0); uv.push(1,0); uv.push(0.5,1);
+  }
+  for(var i=0;i<5;i++){
+    var s=i*3;
+    idx.push(s,s+1,s+2);
+    idx.push(s,s+2,s+1);
+  }
+  g.setAttribute('position', new T.Float32BufferAttribute(v,3));
+  g.setAttribute('normal',   new T.Float32BufferAttribute(n,3));
+  g.setAttribute('uv',       new T.Float32BufferAttribute(uv,2));
+  g.setIndex(idx);
+  return g;
+}
+
+function initGrass(){
+  var geo = bladeClusterGeo();
+  var mat = new T.MeshStandardMaterial({ color:0x8d8a5c, roughness:0.95, metalness:0, side:T.DoubleSide });
+  var N = 1300;
+  var im = new T.InstancedMesh(geo, mat, N);
+  var m4 = new T.Matrix4(), q = new T.Quaternion(), sc = new T.Vector3(), p = new T.Vector3();
+  var placed=0, tries=0;
+  while(placed<N && tries<N*12){
+    tries++;
+    var th = rngProps()*TAU;
+    var r  = 2.6+Math.pow(rngProps(),0.55)*38;
+    var x = Math.cos(th)*r, z = Math.sin(th)*r;
+    var h = groundH(x,z);
+    if(h < WATER_Y+0.04) continue;
+    var dens = fbm(x*0.09-2.2, z*0.09+7.7, 3);
+    if(rngProps() > smooth(0.40,0.72,dens)*1.15) continue;
+    var s = 0.6+rngProps()*1.5;
+    p.set(x,h-0.02,z);
+    q.setFromAxisAngle(new T.Vector3(0,1,0), rngProps()*TAU);
+    sc.set(s*(0.7+rngProps()*0.6), s, s*(0.7+rngProps()*0.6));
+    m4.compose(p,q,sc);
+    im.setMatrixAt(placed++, m4);
+  }
+  im.count = placed;
+  im.instanceMatrix.needsUpdate = true;
+  scene.add(im);
+
+  /* reeds at the wet edge */
+  var rgeo = bladeClusterGeo();
+  var rmat = new T.MeshStandardMaterial({ color:0x5f7238, roughness:0.9, metalness:0, side:T.DoubleSide });
+  var RN = 520;
+  var rim = new T.InstancedMesh(rgeo, rmat, RN);
+  var placed2=0, tries2=0;
+  while(placed2<RN && tries2<RN*14){
+    tries2++;
+    var th2 = rngProps()*TAU;
+    var rr = 4.2+rngProps()*2.2;
+    var x2 = Math.cos(th2)*rr, z2 = Math.sin(th2)*rr;
+    var h2 = groundH(x2,z2);
+    if(h2 < WATER_Y-0.30 || h2 > WATER_Y+0.24) continue;
+    var s2 = 1.4+rngProps()*2.6;
+    p.set(x2,h2-0.02,z2);
+    q.setFromAxisAngle(new T.Vector3(0,1,0), rngProps()*TAU);
+    sc.set(s2*(0.6+rngProps()*0.5), s2*1.5, s2*(0.6+rngProps()*0.5));
+    m4.compose(p,q,sc);
+    rim.setMatrixAt(placed2++, m4);
+  }
+  rim.count = placed2;
+  rim.instanceMatrix.needsUpdate = true;
+  scene.add(rim);
+}
+
+function initBranches(){
+  var mat = new T.MeshStandardMaterial({ color:0x6b5844, roughness:0.95, metalness:0 });
+  for(var i=0;i<9;i++){
+    var th = rngProps()*TAU, r = 5.5+rngProps()*12;
+    var x = Math.cos(th)*r, z = Math.sin(th)*r;
+    var len = 0.8+rngProps()*2.2;
+    var m = new T.Mesh(new T.CylinderGeometry(0.035,0.062,len,6), mat);
+    var h = groundH(x,z);
+    m.position.set(x,h+0.04,z);
+    m.rotation.set(PI/2 + (rngProps()-0.5)*0.25, rngProps()*TAU, (rngProps()-0.5)*0.4);
+    m.castShadow = true; m.receiveShadow = true;
+    scene.add(m);
+  }
+}
+
+/* =====================================================================
+   7.  mouse orbit camera (no UI at all)
+   ===================================================================== */
+var orbit = {
+  az: 0.72, el: 1.06, dist: 18.5,
+  azT: 0.72, elT: 1.06, distT: 18.5,
+  tx: 0.0, ty: 0.55, tz: 0.0,
+  drag: false, lx: 0, ly: 0
+};
+
+function initControls(){
+  var el = renderer.domElement;
+  function down(e){
+    orbit.drag = true;
+    orbit.lx = (e.touches?e.touches[0].clientX:e.clientX);
+    orbit.ly = (e.touches?e.touches[0].clientY:e.clientY);
+  }
+  function move(e){
+    if(!orbit.drag) return;
+    var cx = (e.touches?e.touches[0].clientX:e.clientX);
+    var cy = (e.touches?e.touches[0].clientY:e.clientY);
+    orbit.azT -= (cx-orbit.lx)*0.0062;
+    orbit.elT -= (cy-orbit.ly)*0.0052;
+    orbit.elT = clamp(orbit.elT, 0.10, 1.46);
+    orbit.lx = cx; orbit.ly = cy;
+    if(e.preventDefault) e.preventDefault();
+  }
+  function up(){ orbit.drag = false; }
+  el.addEventListener('pointerdown', down);
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', up);
+  el.addEventListener('wheel', function(e){
+    var s = (e.deltaY > 0) ? 1.085 : (1/1.085);
+    orbit.distT = clamp(orbit.distT*s, 5.5, 60);
+    e.preventDefault();
+  }, {passive:false});
+  el.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+  window.addEventListener('touchstart', down, {passive:false});
+  window.addEventListener('touchmove', move, {passive:false});
+  window.addEventListener('touchend', up);
+}
+
+function updateCamera(dt){
+  var k = 1-Math.exp(-dt*9.0);
+  orbit.az   = lerp(orbit.az,   orbit.azT,   k);
+  orbit.el   = lerp(orbit.el,   orbit.elT,   k);
+  orbit.dist = lerp(orbit.dist, orbit.distT, k);
+  var ce = Math.cos(orbit.el), se = Math.sin(orbit.el);
+  var x = orbit.tx + orbit.dist*se*Math.sin(orbit.az);
+  var z = orbit.tz + orbit.dist*se*Math.cos(orbit.az);
+  var y = orbit.ty + orbit.dist*ce;
+  var floor = groundH(x,z) + 0.75;
+  if(y < floor) y = floor;
+  camera.position.set(x,y,z);
+  camera.lookAt(orbit.tx, orbit.ty, orbit.tz);
+}
+
+/* =====================================================================
+   8.  ripple / droplet effect bookkeeping (filled by the animal sim)
+   ===================================================================== */
+var ripEvents = [];   // {t,x,z,amp,wl,spd}
+var dropEvents = [];  // {t,x,y,z,vx,vy,vz,r}
+var dropMeshes = [];
+var ripSlotA = new Float32Array(MAXRIP*4);
+var ripSlotB = new Float32Array(MAXRIP*2);
+
+function initEffects(){
+  var g = new T.SphereGeometry(1,8,6);
+  var m = new T.MeshStandardMaterial({
+    color:0xbfd6d8, roughness:0.15, metalness:0.0,
+    transparent:true, opacity:0.82
+  });
+  for(var i=0;i<40;i++){
+    var mesh = new T.Mesh(g,m);
+    mesh.visible = false;
+    scene.add(mesh);
+    dropMeshes.push(mesh);
+  }
+}
+
+/* analytic drop path, fully deterministic so the loop repeats exactly */
+function dropState(dv, age, out){
+  var x = dv.x + dv.vx*age;
+  var y = dv.y + dv.vy*age - 4.9*age*age;
+  var z = dv.z + dv.vz*age;
+  out.x=x; out.y=y; out.z=z;
+  return y;
+}
+function dropImpactTime(dv){
+  var dep0 = waterDepth(dv.x, dv.z);
+  var lo=0.0, hi=2.2, t=0.6;
+  for(var i=0;i<24;i++){
+    t = (lo+hi)*0.5;
+    var y = dv.y + dv.vy*t - 4.9*t*t;
+    if(dep0 > 0.0){
+      if(y > WATER_Y) lo=t; else hi=t;
+    } else {
+      if(y > groundH(dv.x+dv.vx*t, dv.z+dv.vz*t)) lo=t; else hi=t;
+    }
+  }
+  return t;
+}
+
+function updateEffects(loopT){
+  /* --- ripples: collect the newest ones whose age fits the loop wrap --- */
+  var active = [];
+  for(var i=0;i<ripEvents.length;i++){
+    var e = ripEvents[i];
+    var age = loopT - e.t;
+    if(age < 0) age += LOOP;
+    if(age > 3.4) continue;
+    active.push({age:age, e:e});
+  }
+  active.sort(function(a,b){ return a.age-b.age; });
+  ripSlotA.fill(0); ripSlotB.fill(0);
+  var n = Math.min(MAXRIP, active.length);
+  for(var j=0;j<n;j++){
+    var ee = active[j].e;
+    ripSlotA[j*4]   = ee.x;
+    ripSlotA[j*4+1] = ee.z;
+    ripSlotA[j*4+2] = loopT - active[j].age;   // birth in current cycle
+    ripSlotA[j*4+3] = ee.amp;
+    ripSlotB[j*2]   = ee.wl;
+    ripSlotB[j*2+1] = ee.spd;
+  }
+  waterUni.uRipA.value = ripSlotA;
+  waterUni.uRipB.value = ripSlotB;
+  waterUni.uTime.value = loopT;
+
+  /* --- droplets --- */
+  var di = 0;
+  var tmp = {x:0,y:0,z:0};
+  for(var k=0;k<dropEvents.length && di<dropMeshes.length;k++){
+    var d = dropEvents[k];
+    var age2 = loopT - d.t;
+    if(age2 < 0 || age2 > d.life) continue;
+    dropState(d, age2, tmp);
+    var mesh = dropMeshes[di++];
+    mesh.visible = true;
+    mesh.position.set(tmp.x, tmp.y, tmp.z);
+    var st = 1 + age2*1.6;
+    mesh.scale.set(d.r/Math.max(st,1)*1.0, d.r*st, d.r/Math.max(st,1)*1.0);
+  }
+  for(;di<dropMeshes.length;di++) dropMeshes[di].visible = false;
+}
+
+/* =====================================================================
+   9.  animals  (built + baked between the markers below)
+   ===================================================================== */
+var herd = null;
+
+/* ===== ANIMALS: BEGIN ===== */
+
+var ULEN = 3.20;      /* world metres covered by one coat-texture tile (u and v) */
+
+/* ---------------------------------------------------------------------
+   9.1 procedural coat: tileable patchwork with lighter vein network.
+       Each animal gets its own seed, patch size and palette, so the
+       mother and the calf have provably different patterns.
+   --------------------------------------------------------------------- */
+function makeCoatTexture(seed, opt){
+  var SIZE = opt.size;
+  var cells = opt.cells;
+  var cell = SIZE/cells;
+  var cv  = document.createElement('canvas'); cv.width = SIZE; cv.height = SIZE;
+  var cv2 = document.createElement('canvas'); cv2.width = SIZE; cv2.height = SIZE;
+  var ctx = cv.getContext('2d');
+  var ctx2= cv2.getContext('2d');
+  var img  = ctx.createImageData(SIZE,SIZE);
+  var img2 = ctx2.createImageData(SIZE,SIZE);
+  var d  = img.data,  d2 = img2.data;
+  var rng = mkRng(seed);
+
+  /* jittered seed lattice, periodic in both directions -> seamless tiling */
+  var sx = new Float32Array(cells*cells);
+  var sy = new Float32Array(cells*cells);
+  var pc = new Float32Array(cells*cells*3);
+  for(var gy=0; gy<cells; gy++){
+    for(var gx=0; gx<cells; gx++){
+      var id = gy*cells+gx;
+      sx[id] = (gx + 0.5 + (rng()-0.5)*0.92)*cell;
+      sy[id] = (gy + 0.5 + (rng()-0.5)*0.92)*cell;
+      var j = rng()-0.5;
+      pc[id*3]   = opt.patch[0] + j*opt.jitter[0];
+      pc[id*3+1] = opt.patch[1] + j*opt.jitter[1];
+      pc[id*3+2] = opt.patch[2] + j*opt.jitter[2];
+    }
+  }
+  /* low frequency field that makes the patch borders wriggly */
+  var NF = 48;
+  var nf = new Float32Array(NF*NF);
+  for(var a=0;a<NF;a++) for(var b=0;b<NF;b++) nf[a*NF+b] = vnoise(a*0.31+seed*0.013, b*0.31-seed*0.017);
+  function nfield(x,y){
+    var fx = x/SIZE*NF, fy = y/SIZE*NF;
+    var i0 = Math.floor(fx)%NF, j0 = Math.floor(fy)%NF;
+    var i1 = (i0+1)%NF, j1 = (j0+1)%NF;
+    var tx = fx-Math.floor(fx), ty = fy-Math.floor(fy);
+    var A=nf[j0*NF+i0], B=nf[j0*NF+i1], C=nf[j1*NF+i0], D=nf[j1*NF+i1];
+    return (A+(B-A)*tx)+((C+(D-C)*tx)-(A+(B-A)*tx))*ty;
+  }
+
+  var vein = opt.vein, veinW = opt.veinW;
+  for(var py=0; py<SIZE; py++){
+    var cy = Math.floor(py/cell);
+    for(var px=0; px<SIZE; px++){
+      var cx = Math.floor(px/cell);
+      var wob = 1 + (nfield(px,py)-0.5)*opt.wobble;
+      var d1 = 1e9, d2 = 1e9, id1 = 0;
+      for(var oy=-1; oy<=1; oy++){
+        var yy = ((cy+oy)%cells+cells)%cells;
+        for(var ox=-1; ox<=1; ox++){
+          var xx = ((cx+ox)%cells+cells)%cells;
+          var k = yy*cells+xx;
+          var dx = px-sx[k]; if(dx> SIZE*0.5) dx-=SIZE; if(dx<-SIZE*0.5) dx+=SIZE;
+          var dy = py-sy[k]; if(dy> SIZE*0.5) dy-=SIZE; if(dy<-SIZE*0.5) dy+=SIZE;
+          var dd = Math.sqrt(dx*dx+dy*dy)*wob;
+          if(dd<d1){ d2=d1; d1=dd; id1=k; }
+          else if(dd<d2){ d2=dd; }
+        }
+      }
+      var edge = d2-d1;
+      var veinMix = 1 - smooth(veinW*0.35, veinW*(0.95+0.35*nfield(px*1.7,py*1.7)), edge);
+      var speck = (vnoise(px*0.55, py*0.55)-0.5)*opt.speck;
+      var r = lerp(pc[id1*3]  , vein[0], veinMix*opt.veinBlend) + speck;
+      var g = lerp(pc[id1*3+1], vein[1], veinMix*opt.veinBlend) + speck*0.92;
+      var b = lerp(pc[id1*3+2], vein[2], veinMix*opt.veinBlend) + speck*0.8;
+      /* soft patch edges + faint inside mottling */
+      var mott = (nfield(px*3.1+7, py*3.1-3)-0.5)*0.07;
+      r += mott; g += mott*0.9; b += mott*0.75;
+      var o = (py*SIZE+px)*4;
+      d[o]   = clamp(r,0,1)*255;
+      d[o+1] = clamp(g,0,1)*255;
+      d[o+2] = clamp(b,0,1)*255;
+      d[o+3] = 255;
+      var bv = 1 - veinMix*0.75 + (vnoise(px*1.3,py*1.3)-0.5)*0.22;
+      d2[o] = d2[o+1] = d2[o+2] = clamp(bv,0,1)*255;
+      d2[o+3] = 255;
+    }
+  }
+  ctx.putImageData(img,0,0);
+  ctx2.putImageData(img2,0,0);
+  var map = new T.CanvasTexture(cv);
+  map.wrapS = map.wrapT = T.RepeatWrapping;
+  map.encoding = T.sRGBEncoding;
+  map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  var bump = new T.CanvasTexture(cv2);
+  bump.wrapS = bump.wrapT = T.RepeatWrapping;
+  return {map:map, bump:bump};
+}
+
+/* ---------------------------------------------------------------------
+   9.2 tube builder: elliptical skin tube along a planar spine,
+       UVs measured in world metres so patches keep the same size
+       on torso, neck and legs.
+   --------------------------------------------------------------------- */
+function tubeGeo(pts, radial, vStart, shadeFn){
+  var nR = pts.length;
+  var pos=[], nrm=[], col=[], uv=[], idx=[];
+  var arc = 0;
+  for(var i=0;i<nR;i++){
+    var p = pts[i].p, rx = pts[i].rx, ry = pts[i].ry;
+    var t;
+    if(i===0)          t = pts[1].p.clone().sub(p);
+    else if(i===nR-1)  t = p.clone().sub(pts[nR-2].p);
+    else               t = pts[i+1].p.clone().sub(pts[i-1].p);
+    if(t.lengthSq()<1e-12) t.set(0,0,1);
+    t.normalize();
+    var N = new T.Vector3(0, t.z, -t.y);
+    if(N.lengthSq()<1e-8) N.set(0,0,1);
+    N.normalize();
+    if(i>0) arc += p.distanceTo(pts[i-1].p);
+    var rAvg = (rx+ry)*0.5;
+    for(var j=0;j<=radial;j++){
+      var th = j/radial*TAU;
+      var c = Math.cos(th), s = Math.sin(th);
+      pos.push(p.x + rx*c, p.y + ry*s*N.y, p.z + ry*s*N.z);
+      var nn = new T.Vector3(c/rx, (s*N.y)/ry, (s*N.z)/rx);
+      if(nn.lengthSq()<1e-9) nn.set(1,0,0); else nn.normalize();
+      nrm.push(nn.x, nn.y, nn.z);
+      uv.push(th*rAvg/ULEN, (arc+vStart)/ULEN);
+      var sh = shadeFn ? shadeFn(p, nn, arc) : [1,1,1];
+      col.push(sh[0], sh[1], sh[2]);
+    }
+  }
+  var stride = radial+1;
+  for(var k=0;k<nR-1;k++){
+    for(var m=0;m<radial;m++){
+      var a = k*stride+m, b2 = a+stride, c2 = a+1, e = b2+1;
+      idx.push(a,b2,c2, c2,b2,e);
+    }
+  }
+  var g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(pos,3));
+  g.setAttribute('normal',   new T.Float32BufferAttribute(nrm,3));
+  g.setAttribute('uv',       new T.Float32BufferAttribute(uv,2));
+  g.setAttribute('color',    new T.Float32BufferAttribute(col,3));
+  g.setIndex(idx);
+  return g;
+}
+
+function bellyShade(toneTop, toneBelly){
+  return function(p, n){
+    var k = smooth(0.15,-0.72, n.y);
+    return [ lerp(toneTop[0],toneBelly[0],k), lerp(toneTop[1],toneBelly[1],k), lerp(toneTop[2],toneBelly[2],k) ];
+  };
+}
+function limbShade(paleTop, paleBottom){
+  return function(p, n, arc){
+    var k = sat(arc/Math.max(0.001,paleTop.len));
+    var f = lerp(paleTop.f, paleBottom.f, k*k);
+    return [ lerp(1,0.93,f), lerp(1,0.90,f), lerp(1,0.80,f) ];
+  };
+}
+
+/* ---------------------------------------------------------------------
+   9.3 planar chain solver (limit-aware cyclic coordinate descent)
+       E = absolute elevation of a bone, -PI/2 means straight down.
+   --------------------------------------------------------------------- */
+function legFold(cfg, hind, m, kb){
+  var P = hind? cfg.poseHr : cfg.poseFr;
+  return [ lerp(P.rest[0], P.fold[0], m),
+           lerp(P.rest[1], P.fold[1], m) + kb,
+           lerp(P.rest[2], P.fold[2], m) - kb*0.60,
+           lerp(P.rest[3], P.fold[3], m) ];
+}
+/* chain vector when the first bone hangs at -PI/2 + kk[0] */
+function legChainVec(L, kk){
+  var acc = -PI/2 + kk[0], vx = 0, vy = 0;
+  for(var i=0;i<4;i++){
+    if(i>0) acc += kk[i];
+    vx += L[i]*Math.cos(acc); vy += L[i]*Math.sin(acc);
+  }
+  return [vx, vy];
+}
+/* how long the limb chain is at a given fold: used for the reach window */
+function legReach(cfg, hind, m, kb){
+  var L = hind? cfg.LH : cfg.LF;
+  var V = legChainVec(L, legFold(cfg, hind, m, kb));
+  return Math.sqrt(V[0]*V[0] + V[1]*V[1]);
+}
+/* bisect the fold parameter until the chain is exactly as long as the
+   distance from the limb joint to the planned hoof contact point */
+function legIK(cfg, hind, rho, dy, kb, out){
+  var L = hind? cfg.LH : cfg.LF;
+  var d = Math.sqrt(rho*rho + dy*dy);
+  var lo = -0.45, hi = 1.25, kk = null, V = null, R = 0;
+  /* a knee bend widens the window the foot can be placed in, so if the
+     contact point lies outside it, let the knee bend a little more */
+  var k = kb;
+  for(var at=0; at<5; at++){
+    var rmax = legReach(cfg, hind, lo, k), rmin = legReach(cfg, hind, hi, k);
+    if((d <= rmax && d >= rmin) || k >= 0.62) break;
+    k += 0.16;
+  }
+  for(var it=0; it<16; it++){
+    var mm = (lo+hi)*0.5;
+    kk = legFold(cfg, hind, mm, k);
+    V  = legChainVec(L, kk);
+    R  = Math.sqrt(V[0]*V[0] + V[1]*V[1]);
+    if(R > d) lo = mm; else hi = mm;        /* the chain shrinks as m grows */
+  }
+  var aLim = hind? cfg.aLimHr : cfg.aLimFr;
+  var a = Math.atan2(dy, rho) - Math.atan2(V[1], V[0]) + kk[0];
+  a = clamp(a, aLim[0], aLim[1]);
+  var acc = -PI/2 + a;
+  for(var i=0;i<4;i++){
+    if(i>0) acc += kk[i];
+    out[i] = acc;
+  }
+  return R;                                 /* chain length actually used */
+}
+
+
+/* ---------------------------------------------------------------------
+   9.4 the giraffe rig
+   --------------------------------------------------------------------- */
+function Giraffe(cfg){
+  this.cfg = cfg;
+  this.root = new T.Object3D();
+  this.root.rotation.order = 'YXZ';
+
+  var coat = makeCoatTexture(cfg.seed, cfg.coat);
+  this.matCoat = new T.MeshStandardMaterial({
+    map:coat.map, bumpMap:coat.bump, bumpScale:0.02,
+    roughness:0.92, metalness:0.0, vertexColors:true
+  });
+  this.matSkin = new T.MeshStandardMaterial({
+    color:cfg.skin, roughness:0.95, metalness:0.0
+  });
+  this.matDark = new T.MeshStandardMaterial({ color:cfg.dark, roughness:0.7, metalness:0.0 });
+  this.matMane = new T.MeshStandardMaterial({ color:cfg.mane, roughness:0.98, metalness:0.0, side:T.DoubleSide, flatShading:true });
+  this.matEye  = new T.MeshStandardMaterial({ color:0x140f0c, roughness:0.35, metalness:0.0 });
+
+  this.legs = [];
+  this._buildBody();
+  this._buildNeck();
+  this._buildTail();
+  this._buildLegs();
+
+  this.root.traverse(function(o){
+    if(o.isMesh){ o.castShadow = true; o.receiveShadow = true; }
+  });
+}
+
+Giraffe.prototype._add = function(geo, mat, parent){
+  var m = new T.Mesh(geo, mat);
+  (parent||this.root).add(m);
+  return m;
+};
+
+Giraffe.prototype._buildBody = function(){
+  var c = this.cfg;
+  var sh = bellyShade([1.06,1.02,0.98], c.bellyTone);
+  var pts = [];
+  for(var i=0;i<c.spine.length;i++){
+    var s = c.spine[i];
+    pts.push({ p:new T.Vector3(0, s[1], s[0]), rx:s[2], ry:s[3] });
+  }
+  this._add(tubeGeo(pts, 16, 0.0, sh), this.matCoat);
+  /* shoulder + haunch mass so the silhouette is not a sausage */
+  var sh1 = new T.Vector3(0, c.spine[c.spine.length-2][1]+0.10, c.spine[c.spine.length-2][0]);
+  var s1 = this._add(new T.SphereGeometry(1,12,10), this.matCoat);
+  s1.scale.set(0.34*c.w, 0.42*c.w, 0.44*c.w);
+  s1.position.copy(sh1);
+  var hp = c.spine[1];
+  var s2 = this._add(new T.SphereGeometry(1,12,10), this.matCoat);
+  s2.scale.set(0.36*c.w, 0.44*c.w, 0.42*c.w);
+  s2.position.set(0, hp[1]+0.10, hp[0]);
+};
+
+Giraffe.prototype._buildNeck = function(){
+  var c = this.cfg;
+  var nb = c.neckBase;
+  var base = new T.Object3D();
+  base.position.set(0, nb[1], nb[0]);
+  base.rotation.order = 'YXZ';
+  this.root.add(base);
+  this.neckBase = base;
+
+  var sh = bellyShade([1.04,1.01,0.98], c.bellyTone);
+  var joint = base;
+  this.neckJoints = [base];
+  var vAcc = c.neckV;
+  for(var i=0;i<c.neckSegs;i++){
+    var r0 = c.neckR[i], r1 = c.neckR[i+1];
+    var L  = c.neckLen/c.neckSegs;
+    var pts = [
+      {p:new T.Vector3(0,  L*0.14, 0), rx:r0, ry:r0},
+      {p:new T.Vector3(0, -L*0.5,  0), rx:(r0+r1)*0.5*1.02, ry:(r0+r1)*0.5*1.02},
+      {p:new T.Vector3(0, -L*1.06, 0), rx:r1*0.98, ry:r1*0.98}
+    ];
+    var j = new T.Object3D();
+    j.rotation.order = 'YXZ';
+    joint.add(j);
+    this.neckJoints.push(j);
+    this._add(tubeGeo(pts, 12, vAcc, sh), this.matCoat, j);
+    /* joint knob keeps the bend smooth */
+    var kn = this._add(new T.SphereGeometry(r0*1.02, 10, 8), this.matCoat, j);
+    kn.position.set(0, 0.005, 0);
+    /* mane ridge on the dorsal side */
+    var mh = c.maneH[i];
+    var mg = new T.BufferGeometry();
+    var vv = [ -L*1.10, r0*0.92, 0,   -L*0.5, r0*0.92+mh, 0,   L*0.16, r1*0.95, 0,
+               -L*1.10, r0*0.92, 0,    L*0.16, r1*0.95, 0,    L*0.16, r1*0.95-mh*0.35, 0 ];
+    mg.setAttribute('position', new T.Float32BufferAttribute(vv,3));
+    mg.computeVertexNormals();
+    this._add(mg, this.matMane, j);
+    vAcc += L;
+    joint = j;
+  }
+  this.neckEnd = this.neckJoints[this.neckJoints.length-1];
+
+  /* head */
+  var hj = new T.Object3D();
+  hj.rotation.order = 'YXZ';
+  this.neckEnd.add(hj);
+  this.headJoint = hj;
+  this._buildHead(hj);
+};
+
+Giraffe.prototype._buildHead = function(parent){
+  var c = this.cfg, hs = c.headScale;
+  var g = new T.Group();
+  g.scale.set(hs,hs,hs);
+  parent.add(g);
+  /* skull */
+  var sk = this._add(new T.SphereGeometry(1,14,12), this.matCoat, g);
+  sk.scale.set(0.155,0.150,0.205); sk.position.set(0,0.010,0.055);
+  /* forehead bump */
+  var fh = this._add(new T.SphereGeometry(1,10,8), this.matCoat, g);
+  fh.scale.set(0.125,0.120,0.10); fh.position.set(0,0.070,0.115);
+  /* muzzle: bone-deep then dark tip */
+  var mz = this._add(new T.CylinderGeometry(0.115,0.135,0.26,12), this.matCoat, g);
+  mz.position.set(0,-0.012,0.235); mz.rotation.x = PI/2 - 0.16;
+  var nt = this._add(new T.SphereGeometry(1,12,10), this.matDark, g);
+  nt.scale.set(0.115,0.095,0.085); nt.position.set(0,-0.038,0.355);
+  /* jaw (hinged) */
+  var jaw = new T.Object3D();
+  jaw.position.set(0,-0.055,0.075);
+  g.add(jaw);
+  var jm = this._add(new T.CylinderGeometry(0.095,0.10,0.20,10), this.matCoat, jaw);
+  jm.position.set(0,-0.012,0.115); jm.rotation.x = PI/2 - 0.22;
+  var jt = this._add(new T.SphereGeometry(1,10,8), this.matDark, jaw);
+  jt.scale.set(0.095,0.062,0.06); jt.position.set(0,-0.030,0.225);
+  this.jaw = jaw;
+  /* nostrils */
+  for(var s2=-1;s2<=1;s2+=2){
+    var ns = this._add(new T.SphereGeometry(1,8,6), this.matDark, g);
+    ns.scale.set(0.022,0.014,0.030); ns.position.set(s2*0.055,-0.008,0.372);
+  }
+  /* eyes */
+  for(var e=-1;e<=1;e+=2){
+    var ey = this._add(new T.SphereGeometry(1,12,10), this.matEye, g);
+    ey.scale.set(0.040,0.042,0.034); ey.position.set(e*0.150,0.058,0.075);
+    var lid = this._add(new T.SphereGeometry(1,10,8), this.matSkin, g);
+    lid.scale.set(0.050,0.030,0.044); lid.position.set(e*0.150,0.096,0.072);
+  }
+  /* ears */
+  this.ears = [];
+  for(var a=-1;a<=1;a+=2){
+    var ear = new T.Object3D();
+    ear.position.set(a*0.135,0.100,-0.030);
+    ear.rotation.set(0.15, a*(0.9+cfg.earSpread), a*(-0.55));
+    g.add(ear);
+    var em = this._add(new T.SphereGeometry(1,10,8), this.matCoat, ear);
+    em.scale.set(0.055*cfg.earSize,0.014,0.115*cfg.earSize);
+    em.rotation.y = a*0.35;
+    var ei = this._add(new T.SphereGeometry(1,8,6), this.matSkin, ear);
+    ei.scale.set(0.036*cfg.earSize,0.008,0.082*cfg.earSize);
+    ei.position.set(0,-0.010,0.010); ei.rotation.y = a*0.35;
+    this.ears.push(ear);
+  }
+  /* ossicones: developed knobs on the mother, fuzzy bumps on the calf */
+  for(var o=-1;o<=1;o+=2){
+    var oc = new T.Object3D();
+    oc.position.set(o*0.085,0.150,-0.005);
+    oc.rotation.z = -o*0.18;
+    g.add(oc);
+    var st = this._add(new T.CylinderGeometry(0.030,0.038,cfg.ocLen,8), this.matCoat, oc);
+    st.position.y = cfg.ocLen*0.5;
+    var tf = this._add(new T.SphereGeometry(1,10,8), cfg.ocTuft? this.matDark : this.matCoat, oc);
+    tf.scale.set(cfg.ocLen*0.42, cfg.ocLen*0.55, cfg.ocLen*0.42);
+    tf.position.y = cfg.ocLen*1.02;
+  }
+  this.headGroup = g;
+};
+
+Giraffe.prototype._buildTail = function(){
+  var c = this.cfg;
+  var t0 = new T.Object3D();
+  t0.position.set(0, c.tailBase[1], c.tailBase[0]);
+  t0.rotation.order = 'YXZ';
+  this.root.add(t0);
+  this.tailJoints = [t0];
+  var joint = t0, L = c.tailLen/3;
+  for(var i=0;i<3;i++){
+    var j = new T.Object3D();
+    j.rotation.order = 'YXZ';
+    joint.add(j);
+    this.tailJoints.push(j);
+    var r0 = c.tailR[i], r1 = c.tailR[i+1];
+    var pts = [
+      {p:new T.Vector3(0,  L*0.10, 0), rx:r0, ry:r0},
+      {p:new T.Vector3(0, -L*0.5,  0), rx:(r0+r1)*0.5, ry:(r0+r1)*0.5},
+      {p:new T.Vector3(0, -L,       0), rx:r1, ry:r1}
+    ];
+    this._add(tubeGeo(pts, 8, 0.0, null), this.matCoat, j);
+    joint = j;
+  }
+  var tuft = this._add(new T.CylinderGeometry(c.tailR[3]*1.1, c.tailR[3]*2.2, c.tailTuft, 8), this.matDark, this.tailJoints[3]);
+  tuft.position.y = -c.tailTuft*0.45;
+  this.tailTuftMesh = tuft;
+};
+
+Giraffe.prototype._buildLegs = function(){
+  var c = this.cfg;
+  this.legs = [];
+  for(var i=0;i<4;i++){
+    var hind = (i>=2);
+    var L = hind? c.legH : c.legF;
+    var jt = hind? c.hipJoint : c.shoulderJoint;
+    var side = (i%2===0)? 1 : -1;      /* 0,2 = right (+x) ; 1,3 = left (-x) */
+    var rootJ = new T.Object3D();
+    rootJ.rotation.order = 'YXZ';
+    rootJ.position.set(side*jt[0], jt[1], jt[2]);
+    this.root.add(rootJ);
+    var chain = [], joint = rootJ, vAcc = c.legV + (hind?0.9:0.0);
+    for(var b=0;b<L.length;b++){
+      var j = new T.Object3D();
+      j.rotation.order = 'YXZ';
+      joint.add(j);
+      chain.push(j);
+      var r0 = c.legR[i][b], r1 = c.legR[i][b+1];
+      var seg = [
+        {p:new T.Vector3(0,  L[b]*0.06, 0), rx:r0, ry:r0},
+        {p:new T.Vector3(0, -L[b]*0.5,  0), rx:(r0+r1)*0.5, ry:(r0+r1)*0.5},
+        {p:new T.Vector3(0, -L[b],       0), rx:r1, ry:r1}
+      ];
+      var pale = (b===0)? [0.0,0.0] : (b===1? [0.10,0.22] : (b===2? [0.35,0.55] : [0.62,0.80]));
+      this._add(tubeGeo(seg, 10, vAcc, limbShade({len:Math.max(L[b],0.01), f:pale[0]}, {len:Math.max(L[b],0.01), f:pale[1]})), this.matCoat, j);
+      if(b>0){
+        var kn = this._add(new T.SphereGeometry(r0*1.10, 10, 8), this.matCoat, j);
+        kn.position.set(0,0.004,0);
+        if(hind && b===1){ kn.scale.set(1.25,1.15,1.15); }   /* girthy calf knee */
+      }
+      vAcc += L[b];
+      joint = j;
+    }
+    /* hoof sits on the end of the last bone: its sole is the contact point */
+    var tip = new T.Object3D();
+    tip.position.set(0, -L[3], 0);
+    chain[3].add(tip);
+    var hoof = this._add(new T.CylinderGeometry(c.legR[i][3]*1.02, c.legR[i][4]*1.18, c.hoofH, 12), this.matDark, chain[3]);
+    hoof.position.set(0, -L[3] + c.hoofH*0.5, 0.004);
+    this.legs.push({ root:rootJ, joints:chain, tip:tip, hoof:hoof, L:L,
+                     E:(hind? c.EinitH : c.EinitF).slice() });
+  }
+};
+
+/* apply a baked frame to the rig */
+Giraffe.prototype.setFrame = function(fr){
+  var c = this.cfg;
+  this.root.position.set(fr.bx, fr.by, fr.bz);
+  this.root.rotation.set(fr.pitch, fr.yaw, fr.roll, 'YXZ');
+
+  for(var i=0;i<4;i++){
+    var lg = this.legs[i];
+    lg.root.rotation.y = fr.az[i];
+    for(var b=0;b<4;b++){
+      var par = (b===0)? -PI/2 : fr.E[i][b-1];
+      lg.joints[b].rotation.x = par - fr.E[i][b];
+    }
+    /* close the last centimetre exactly: the hoof plate is glued to the
+       planned contact point so the hoof can never slide on the ground */
+    lg.tip.getWorldPosition(_v1);
+    lg.joints[3].getWorldQuaternion(_q1).invert();
+    var wx = fr.fx[i]-_v1.x, wy = fr.fy[i]-_v1.y, wz = fr.fz[i]-_v1.z;
+    _v2.set(wx,wy,wz).applyQuaternion(_q1);
+    _v3.copy(lg.hoofHome).add(_v2);
+    lg.hoof.position.copy(_v3);
+  }
+
+  /* neck: elevations -> relative joint rotations, the yaw is spread evenly so
+     that fr.neckYaw is the total angle the neck turns through */
+  var nJ = this.neckJoints.length-1;
+  var prev = -PI/2;
+  for(var n=0;n<nJ;n++){
+    var E = fr.ne[n];
+    this.neckJoints[n].rotation.set(0, fr.neckYaw/nJ, fr.neckRoll*(n/(nJ-1||1)), 'YXZ');
+    this.neckJoints[n].rotation.x = prev - E;
+    prev = E;
+  }
+  this.headJoint.rotation.set(PI/2 + prev - fr.headE, fr.headYaw, fr.headRoll, 'YXZ');
+  this.jaw.rotation.x = fr.jaw;
+  for(var e=0;e<this.ears.length;e++) this.ears[e].rotation.x = fr.ear + (e===0? 0.05:-0.05);
+
+  var tp = -PI/2;
+  for(var t=0;t<this.tailJoints.length-1;t++){
+    this.tailJoints[t].rotation.y = fr.tailY*(t+1)*0.16;
+    this.tailJoints[t].rotation.x = tp - fr.te[t];
+    tp = fr.te[t];
+  }
+  this.tailTuftMesh.rotation.z = fr.te[3];
+};
+
+/* ---------------------------------------------------------------------
+   9.5 animal definitions: deliberately different proportions
+   --------------------------------------------------------------------- */
+var MOTHER = {
+  key:'mother',
+  seed: 88231,
+  w: 1.0,
+  coat:{ size:1024, cells:11, patch:[0.640,0.400,0.205], jitter:[0.16,0.13,0.09],
+         vein:[0.895,0.845,0.735], veinW:11, veinBlend:0.95, wobble:0.55, speck:0.05 },
+  skin:0x8c6f55, dark:0x2c231c, mane:0x6b4527, bellyTone:[0.90,0.86,0.76],
+  /* torso: [z, y, rx, ry] from rump to chest */
+  spine:[[-1.34,0.30,0.285,0.330],[-1.02,0.24,0.315,0.395],[-0.60,0.15,0.330,0.430],
+         [-0.15,0.10,0.330,0.455],[ 0.32,0.10,0.330,0.450],[ 0.75,0.16,0.315,0.415],
+         [ 1.05,0.30,0.280,0.350],[ 1.36,0.52,0.215,0.265]],
+  neckBase:[1.40,0.60], neckSegs:7, neckLen:2.17, neckV:1.55,
+  neckR:[0.205,0.196,0.182,0.166,0.150,0.134,0.118,0.104],
+  maneH:[0.10,0.11,0.11,0.10,0.09,0.075,0.055],
+  headScale:1.00, earSize:1.0, earSpread:0.0, ocLen:0.155, ocTuft:true,
+  shoulderJoint:[0.245,0.34,1.12], hipJoint:[0.305,0.46,-1.08],
+  legF:[0.80,0.82,0.74,0.24], legH:[0.78,0.80,0.76,0.24],
+  legR:[[0.150,0.132,0.112,0.098,0.104],[0.150,0.132,0.112,0.098,0.104],
+        [0.170,0.150,0.126,0.104,0.112],[0.170,0.150,0.126,0.104,0.112]],
+  hoofH:0.135, legV:2.30,
+  restF:[-88,-80,-98,-56], restH:[-101,-72,-92,-54],
+  tailBase:[-1.40,0.52], tailLen:0.95, tailR:[0.075,0.055,0.040,0.030], tailTuft:0.42,
+  /* walking hoof anchors: [lateral, forward] */
+  homeF:[0.315, 1.42], homeH:[0.345,-0.62],
+  splayF:[0.72, 1.05], splayH:[0.62,-1.55],
+  stride:2.10, swingFrac:0.30, reachExt:0.915, drinkExt:0.62, dragMax:1.30, reachMin:1.15,
+  /* limb pose presets, degrees:
+     [humerus/femur off straight down, knee bend, hock bend, pastern bend]
+     rest = standing and walking, fold = the folded leg drinking crouch.
+     Every fold keeps all four bones pointing downwards, so the legs buckle
+     under the animal like a giraffe's do instead of flipping inside out. */
+  poseF:{rest:[   2,   8,  -18,  42], fold:[ -55, 110, -110, 100]},
+  poseH:{rest:[ -11,  29,  -20,  38], fold:[ -55, 105, -100, 105]},
+  aLimF:[-78, 56], aLimH:[-72, 62],
+  mouthWalk:[3.20,1.85], mouthDrinkF:1.60
+};
+
+var CALF = {
+  key:'calf',
+  seed: 41177,
+  w: 0.62,
+  coat:{ size:900, cells:9, patch:[0.520,0.315,0.160], jitter:[0.13,0.10,0.07],
+         vein:[0.800,0.735,0.600], veinW:13, veinBlend:0.80, wobble:0.72, speck:0.085 },
+  skin:0x7d6046, dark:0x241c17, mane:0x513418, bellyTone:[0.86,0.80,0.68],
+  spine:[[-0.86,0.36,0.215,0.290],[-0.62,0.30,0.245,0.335],[-0.30,0.22,0.258,0.368],
+         [ 0.05,0.19,0.258,0.378],[ 0.40,0.22,0.250,0.358],[ 0.68,0.32,0.225,0.310],
+         [ 0.88,0.46,0.180,0.230]],
+  neckBase:[0.92,0.52], neckSegs:6, neckLen:1.30, neckV:1.10,
+  neckR:[0.152,0.146,0.138,0.128,0.116,0.103,0.090],
+  maneH:[0.085,0.09,0.088,0.08,0.065,0.05],
+  headScale:0.78, earSize:1.22, earSpread:0.22, ocLen:0.055, ocTuft:false,
+  shoulderJoint:[0.175,0.24,0.68], hipJoint:[0.215,0.32,-0.66],
+  legF:[0.60,0.62,0.50,0.18], legH:[0.58,0.60,0.52,0.18],
+  legR:[[0.108,0.100,0.092,0.080,0.086],[0.108,0.100,0.092,0.080,0.086],
+        [0.122,0.118,0.100,0.084,0.092],[0.122,0.118,0.100,0.084,0.092]],
+  hoofH:0.100, legV:1.70,
+  restF:[-86,-76,-96,-56], restH:[-100,-70,-90,-54],
+  tailBase:[-0.90,0.58], tailLen:0.56, tailR:[0.052,0.040,0.030,0.026], tailTuft:0.26,
+  homeF:[0.225, 0.88], homeH:[0.245,-0.40],
+  splayF:[0.50, 0.55], splayH:[0.44,-0.95],
+  stride:1.55, swingFrac:0.30, reachExt:0.905, drinkExt:0.58, dragMax:0.92, reachMin:0.62,
+  poseF:{rest:[   4,  10,  -20,  40], fold:[ -60, 118, -116, 110]},
+  poseH:{rest:[ -10,  30,  -20,  36], fold:[ -55, 107, -104, 102]},
+  aLimF:[-78, 58], aLimH:[-72, 64],
+  mouthWalk:[1.92,1.10], mouthDrinkF:1.30
+};
+
+/* degrees -> radians helper for the pose data */
+function d2r(a){ return a*D2R; }
+
+/* ---------------------------------------------------------------------
+   9.6 closed circuit around the pan + walking schedule.
+       Both circuits are closed loops that pass the drinking spot, so the
+       animals walk in, drink, walk off and are back at their start when
+       the 20 s cycle wraps: no cut, no teleport.
+   --------------------------------------------------------------------- */
+var WPTS_MUM = [
+  new T.Vector3( 6.20,0,2.20),   /* drinking spot (arc position 0) */
+  new T.Vector3( 4.30,0,4.55),
+  new T.Vector3( 2.10,0,6.10),
+  new T.Vector3( 1.90,0,7.90),
+  new T.Vector3( 4.50,0,7.70),
+  new T.Vector3( 6.90,0,5.80),
+  new T.Vector3( 8.10,0,3.50)
+];
+/* the calf works its own ring, offset around the pan and slightly smaller, so
+   that the two animals drink side by side but never crowd each other: their
+   bodies stay at least 2.9 m apart at every one of the 1201 baked frames */
+var WPTS_CALF = [
+  new T.Vector3( 3.20,0,4.40),   /* its own drinking spot, in the shallows   */
+  new T.Vector3(-0.69,0,5.94),
+  new T.Vector3(-3.17,0,5.28),
+  new T.Vector3(-4.61,0,6.24),
+  new T.Vector3(-2.87,0,8.02),
+  new T.Vector3(-0.01,0,8.61),
+  new T.Vector3( 2.41,0,8.07)
+];
+
+function buildCircuit(wpts){
+  var cur = new T.CatmullRomCurve3(wpts, true, 'catmullrom', 0.5);
+  cur.arcLengthDivisions = 2000;
+  return cur;
+}
+
+/* ---------------------------------------------------------------------
+   9.7 bake one animal: feet are planted in world space, so they can
+       never slide; body height comes out of the leg reach, so the
+       animal can never sink into or float above the ground.
+   --------------------------------------------------------------------- */
+var BFPS = 60, NFRAME = Math.round(LOOP*BFPS);
+var _v1 = new T.Vector3(), _v2 = new T.Vector3(), _v3 = new T.Vector3();
+var _q1 = new T.Quaternion();
+
+function bakeAnimal(cfg, circuit, sched){
+  var L = circuit.getLength();
+  var U1 = sched.approach;                       /* metres walked before stopping */
+  var n1 = Math.max(1, Math.round(U1/cfg.stride));
+  var n2 = Math.max(1, Math.round((L-U1)/cfg.stride));
+  var strideA = U1/n1, strideB = (L-U1)/n2;
+  var PSI0 = 0.42;                               /* all four feet planted at the halt */
+
+  function uLocal(tl){
+    if(tl < sched.tStop1)  return U1*trapezoid(tl, sched.tStop1, 1.2);
+    if(tl < sched.tGo2)    return U1;
+    return U1 + (L-U1)*trapezoid(tl-sched.tGo2, LOOP-sched.tGo2, 0.9);
+  }
+  /* travelled distance and gait phase are made monotonic across laps: one lap
+     adds exactly n1+n2 strides, so the walk at t and at t+LOOP is the same walk
+     and the loop seam is invisible */
+  function uRaw(t){ var k = Math.floor(t/LOOP); return k*L + uLocal(t - k*LOOP); }
+  function psiRaw(t){
+    var k = Math.floor(t/LOOP), u = uLocal(t - k*LOOP);
+    return PSI0 + k*(n1+n2) + ((u<=U1) ? (u-U1)/strideA : (u-U1)/strideB);
+  }
+  function sOfU(u){ var s = ((L - U1 + u) % L + L) % L; return s/L; }
+  /* body pose on the path for a given travelled distance */
+  var _bs = {x:0,z:0,yaw:0};
+  function bodyAt(u){
+    var sp = circuit.getPointAt(sOfU(u));
+    var tg = circuit.getTangentAt(sOfU(u));
+    _bs.x = sp.x; _bs.z = sp.z; _bs.yaw = Math.atan2(tg.x, tg.z);
+    return _bs;
+  }
+
+  /* the drinking spot sits at arc position 0 of the circuit.  The head turns
+     toward the middle of the pan there, and the muzzle reach is searched so
+     that it dips into real water without over-stretching the neck. */
+  var stop = bodyAt(U1);
+  var rB = Math.hypot(stop.x, stop.z) || 1;
+  var ddx = Math.sin(stop.yaw) - stop.x/rB, ddz = Math.cos(stop.yaw) - stop.z/rB;
+  var ddl = Math.hypot(ddx, ddz) || 1; ddx /= ddl; ddz /= ddl;
+  var drinkYaw = Math.atan2(ddx*Math.cos(stop.yaw) - ddz*Math.sin(stop.yaw),
+                            ddx*Math.sin(stop.yaw) + ddz*Math.cos(stop.yaw));
+  var vF   = cfg.reachVF*cfg.drinkExt;                    /* crouched leg length */
+  var drop = groundH(stop.x,stop.z) + vF - cfg.shoulderJoint[1] + cfg.neckBase[1] - WATER_Y;
+  var cap  = Math.sqrt(Math.max(Math.pow((cfg.neckLen+cfg.headLen)*0.95, 2) - drop*drop, 0.05));
+  var reach = Math.min(cfg.mouthDrinkF, cap*0.96);
+  for(var rr=cfg.reachMin; rr<=cap; rr+=0.03){
+    if(waterDepth(stop.x + ddx*rr, stop.z + ddz*rr) > 0.07){ reach = rr; break; }
+  }
+  cfg.mouthDrinkF = reach;
+  cfg.drinkYaw    = drinkYaw;
+
+  /* --- feet --- */
+  var phase = [0.00, 0.50, 0.06, 0.56];         /* pace gait, hind pair slightly late */
+  var feet = [];
+  for(var i=0;i<4;i++){
+    feet.push({ planted:new T.Vector3(0,0,0), swing:null, isHind:(i>=2) });
+  }
+  var forced = sched.forced.slice();
+
+  var frames = [];
+  var bodyY = null, pitchS = 0, rollS = 0;
+  var prevCyc = [-1e9,-1e9,-1e9,-1e9];
+
+  var dt = 1/(BFPS*2);
+  var tStart = -6.0;
+  var nSteps = Math.round((LOOP+6.0)/dt);
+  var rippleList = [], mouthTrail = [];
+  var uPrev = uRaw(tStart);
+  /* start out standing on all four feet, not floating at the origin */
+  {
+    var binit = bodyAt(uRaw(tStart));
+    var sinit = track((((tStart % LOOP)+LOOP)%LOOP), sched.kSplay);
+    for(var ib=0; ib<4; ib++){
+      feet[ib].planted = hoofTarget(cfg, binit.x, binit.z, binit.yaw, ib, sinit, null);
+    }
+  }
+
+  for(var st=0; st<=nSteps; st++){
+    var t = tStart + st*dt;
+    var tl = ((t % LOOP)+LOOP)%LOOP;
+    var u  = uRaw(t);
+    var uSpeed = (u-uPrev)/dt; uPrev = u;
+    var psi= psiRaw(t);
+    var b  = bodyAt(u);
+    var gx = b.x, gz = b.z, yaw = b.yaw;
+    var stride = (uLocal(tl) <= U1)? strideA : strideB;
+
+    /* timeline blends */
+    var splay  = track(tl, sched.kSplay);
+    var crouch = track(tl, sched.kCrouch);
+    var drink  = track(tl, sched.kDrink);
+    var ext    = lerp(cfg.reachExt, cfg.drinkExt, crouch);
+
+    /* stumble envelopes */
+    var stum = 0;
+    for(var q=0;q<sched.stumbles.length;q++){
+      stum = Math.max(stum, bump(tl, sched.stumbles[q], 0.16, 1.15));
+    }
+
+    /* ---- step scheduling: a foot that is down stays down ---- */
+    function mkSwing(t0, dur, fi, splayAtEnd, extra){
+      if(!dur) dur = clamp(cfg.swingFrac*stride/Math.max(uSpeed,0.45), 0.20, 0.72);
+      var adv = Math.max(0, uSpeed)*dur;
+      var bb = bodyAt(u + adv);
+      var to = hoofTarget(cfg, bb.x, bb.z, bb.yaw, fi, splayAtEnd, extra);
+      var from = feet[fi].planted;
+      var step = Math.hypot(to.x-from.x, to.z-from.z);
+      /* never plan a stride much longer than the gait stride, or the animal
+         leaps instead of walks and drags its feet along the ground */
+      var maxStep = 1.18*stride;
+      if(!extra && step > maxStep){
+        var k = (step - maxStep)/step;
+        var nx = to.x - (to.x-from.x)*k, nz = to.z - (to.z-from.z)*k;
+        to = new T.Vector3(nx, groundH(nx,nz), nz);
+        step = maxStep;
+      }
+      return {
+        t0:t0, dur:dur, from:from.clone(), to:to,
+        lift: extra? 0.115 : clamp(0.05 + 0.085*step, 0.06, 0.40)
+      };
+    }
+    for(var fi=0; fi<4; fi++){
+      var f = feet[fi];
+      for(var ff=0; ff<forced.length; ff++){
+        var ev = forced[ff];
+        if(ev[1]===fi && !f.swing && !ev.done && t >= ev[0]){
+          ev.done = true;
+          f.swing = mkSwing(t, ev[2], fi, track((((t+ev[2])%LOOP)+LOOP)%LOOP, sched.kSplay), ev[3]||null);
+        }
+      }
+      /* safety net: a hoof that has been left far behind its own shoulder or
+         hip is dragged forward, whatever the gait clock says.  Only the
+         fore/aft component counts, because a foot that is simply planted wide
+         to the side (drinking stance) is exactly where it should be */
+      if(!f.swing){
+        var jl3 = (fi>=2)? cfg.hipJoint : cfg.shoulderJoint;
+        var sgn = (fi%2===0)? 1 : -1;
+        var jwx3 = gx + Math.sin(yaw)*jl3[2] + Math.cos(yaw)*jl3[0]*sgn;
+        var jwz3 = gz + Math.cos(yaw)*jl3[2] - Math.sin(yaw)*jl3[0]*sgn;
+        var trail = -( (f.planted.x-jwx3)*Math.sin(yaw) + (f.planted.z-jwz3)*Math.cos(yaw) );
+        if(trail > cfg.dragMax){
+          prevCyc[fi] = Math.floor(psi + phase[fi]);
+          f.swing = mkSwing(t, 0, fi, splay, null);
+          continue;
+        }
+      }
+      /* a gait trigger is only spent when the foot is free to step: otherwise
+         a skipped trigger is paid back later as one enormous catch up stride */
+      var cyc = Math.floor(psi + phase[fi]);
+      if(cyc > prevCyc[fi] + 0.5 && !f.swing){
+        prevCyc[fi] = cyc;
+        f.swing = mkSwing(t, 0, fi, splay, null);
+      }
+    }
+
+    /* ---- body height is set by the feet that hold the animal up: the
+            planted ones and the ones that are about to land.  A hoof that is
+            in mid air must not pull the body down. ---- */
+    var footPos = [], refPos = [], groundRef = [];
+    for(var f2=0; f2<4; f2++){
+      var rf = feet[f2].swing? feet[f2].swing.to : feet[f2].planted;
+      refPos.push(rf);
+      groundRef.push(groundH(rf.x, rf.z));
+      footPos.push(feet[f2].swing? swingPos(feet[f2].swing, t) : feet[f2].planted);
+    }
+
+    var bob = 0.028*Math.sin(psi*TAU*2) + 0.011*Math.sin(psi*TAU);
+    var rootY = null, ceilY = 1e9, floorY = -1e9;
+    for(var li=0; li<4; li++){
+      var jl = (li>=2)? cfg.hipJoint : cfg.shoulderJoint;
+      var jlx = jl[0]*(li%2===0?1:-1), jz = jl[2];
+      var jwx = gx + Math.sin(yaw)*jz + Math.cos(yaw)*jlx;
+      var jwz = gz + Math.cos(yaw)*jz - Math.sin(yaw)*jlx;
+      var dx = jwx-refPos[li].x, dz = jwz-refPos[li].z;
+      var d  = Math.sqrt(dx*dx+dz*dz);
+      var Lt = (li>=2)? cfg.reachVH : cfg.reachVF;
+      var v  = Math.sqrt(Math.max(Lt*Lt - d*d, 0.04))*ext;
+      var cand = groundRef[li] + v - jl[1];
+      if(rootY===null || cand<rootY) rootY = cand;
+      /* a leg can only span the distance between its fully stretched and its
+         most folded length: the body height has to stay inside that window
+         for every foot at once, or a hoof would hang in the air */
+      var Rx = ((li>=2)? cfg.reachMaxH : cfg.reachMaxF)*0.965;
+      var cTop = groundRef[li] + Math.sqrt(Math.max(Rx*Rx - d*d, 0.01)) - jl[1];
+      if(cTop < ceilY) ceilY = cTop;
+      var Rn = (li>=2)? cfg.foldMinH : cfg.foldMinF;
+      if(Rn > d + 0.02){
+        var cBot = groundRef[li] + Math.sqrt(Rn*Rn - d*d) - jl[1];
+        if(cBot > floorY) floorY = cBot;
+      }
+    }
+    /* the leg that has to reach furthest carries the body; the floor stops the
+       body sinking so far that a limb would need to fold past its limit, the
+       ceiling stops it standing so high that a wide planted hoof lets go */
+    if(floorY > rootY) rootY = floorY;
+    if(rootY > ceilY)  rootY = ceilY;
+    if(bodyY===null) bodyY = rootY;
+    var kS = 1-Math.exp(-dt/0.075);
+    bodyY += (rootY + bob - bodyY)*kS;
+    if(bodyY > ceilY)  bodyY = ceilY;
+    if(bodyY < floorY) bodyY = floorY;
+
+    /* ground following: pitch and roll out of the planted hooves */
+    var fH = (groundRef[0]+groundRef[1])*0.5;
+    var rH = (groundRef[2]+groundRef[3])*0.5;
+    var lH = (groundRef[1]+groundRef[3])*0.5;
+    var rrH= (groundRef[0]+groundRef[2])*0.5;
+    var wheel = Math.abs(cfg.shoulderJoint[2]-cfg.hipJoint[2]) + 0.4;
+    var pitchT = clamp(Math.atan2(rH-fH, wheel), -0.17, 0.17) + 0.11*stum;
+    var rollT  = clamp(Math.atan2(rrH-lH, 0.95), -0.10, 0.10) + 0.05*Math.sin(tl*7.0)*stum;
+    pitchS += (pitchT-pitchS)*kS;
+    rollS  += (rollT -rollS )*kS;
+
+    /* ---- neck + head solved from a mouth target.  While drinking the head
+            swings toward the middle of the pan and drops down to the water. ---- */
+    var mouthLocalZ = lerp(cfg.mouthWalk[0], cfg.mouthDrinkF, drink)
+                      + 0.09*Math.sin(psi*TAU*2)*Math.max(0,1-drink)
+                      - 0.16*stum;
+    var mouthLocalY = cfg.mouthWalk[1] + 0.05*Math.sin(psi*TAU*2+0.6) - 0.36*stum;
+    var dirYaw = yaw + drink*cfg.drinkYaw;
+    var mwx = gx + Math.sin(dirYaw)*mouthLocalZ;
+    var mwz = gz + Math.cos(dirYaw)*mouthLocalZ;
+    var mY  = lerp(bodyY + mouthLocalY, WATER_Y - 0.03, drink);
+    mY = Math.max(mY, groundH(mwx,mwz) + 0.02);      /* never through the ground */
+
+    var neck = solveNeck(cfg, bodyY, pitchS, rollS, dirYaw, gx, gz, mwx, mY, mwz,
+                         drink, stum, t);
+
+    /* ---- record a frame ---- */
+    if(t >= -1e-6 && (st % 2 === 0)){
+      var fr = {
+        bx:gx, by:bodyY, bz:gz, yaw:yaw, pitch:pitchS, roll:rollS,
+        fx:[footPos[0].x,footPos[1].x,footPos[2].x,footPos[3].x],
+        fy:[footPos[0].y,footPos[1].y,footPos[2].y,footPos[3].y],
+        fz:[footPos[0].z,footPos[1].z,footPos[2].z,footPos[3].z],
+        az:[0,0,0,0], E:[[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]],
+        ne:neck.E, headE:neck.headE, headYaw:neck.headYaw, headRoll:neck.headRoll,
+        neckYaw:neck.neckYaw, neckRoll:neck.neckRoll,
+        jaw:neck.jaw, ear:neck.ear, te:neck.te, tailY:neck.tailY,
+        mouth:[mwx,mY,mwz], drink:drink
+      };
+      for(var li2=0; li2<4; li2++){
+        var jl2 = (li2>=2)? cfg.hipJoint : cfg.shoulderJoint;
+        var jlx2 = jl2[0]*(li2%2===0?1:-1), jz2 = jl2[2];
+        var jwx2 = gx + Math.sin(yaw)*jz2 + Math.cos(yaw)*jlx2;
+        var jwz2 = gz + Math.cos(yaw)*jz2 - Math.sin(yaw)*jlx2;
+        var dxl = footPos[li2].x - jwx2, dzl = footPos[li2].z - jwz2;
+        var bl  = dxl*Math.cos(yaw) - dzl*Math.sin(yaw);   /* off to the side  */
+        var bf  = dxl*Math.sin(yaw) + dzl*Math.cos(yaw);   /* fore or aft      */
+        fr.az[li2] = clamp(Math.atan2(bl, bf), -0.55, 0.55);
+        var rho = Math.sqrt(bl*bl + bf*bf);
+        var dyl = footPos[li2].y - (bodyY + jl2[1]);
+        var kb  = 0.0;
+        if(feet[li2].swing){
+          var pp = sat((t - feet[li2].swing.t0)/feet[li2].swing.dur);
+          kb = 0.34*Math.sin(PI*pp);                       /* knee lifts clear */
+        }
+        legIK(cfg, li2>=2, rho, dyl, kb, fr.E[li2]);
+      }
+      frames.push(fr);
+      mouthTrail.push([t, mwx, mY, mwz]);
+    }
+
+    /* ---- landing: the hoof is fixed in the world from here on ---- */
+    for(var f3=0; f3<4; f3++){
+      var sw = feet[f3].swing;
+      if(!sw) continue;
+      if((t - sw.t0) >= sw.dur){
+        feet[f3].planted.copy(sw.to);
+        feet[f3].swing = null;
+        if(groundH(sw.to.x, sw.to.z) < WATER_Y - 0.005){
+          rippleList.push({t:t, x:sw.to.x, z:sw.to.z, amp:0.055, wl:0.36, spd:0.80});
+        }
+      }
+    }
+  }
+
+  /* frames[0] is exactly t = 0, frames[NFRAME] is t = LOOP */
+  if(frames.length < NFRAME+1){
+    while(frames.length < NFRAME+1) frames.push(frames[frames.length-1]);
+  }
+  frames.length = NFRAME+1;
+
+  /* --- drinking ripples --- */
+  var lastRip = -9;
+  for(var mt=0; mt<mouthTrail.length; mt++){
+    var rec = mouthTrail[mt];
+    var tm = rec[0], tmx=rec[1], tmz=rec[3];
+    var tl2 = ((tm%LOOP)+LOOP)%LOOP;
+    if(track(tl2, sched.kDrink) > 0.72 && waterDepth(tmx,tmz) > 0.02 && (tm-lastRip) > 0.30){
+      lastRip = tm;
+      rippleList.push({t:tm, x:tmx, z:tmz, amp:0.042, wl:0.30, spd:0.62});
+    }
+  }
+
+  /* --- drips from the raised head: exact ballistic paths --- */
+  var rng = mkRng(cfg.seed+7);
+  var dripWin = sched.drip;
+  if(dripWin){
+    var tD = dripWin[0];
+    while(tD < dripWin[1]){
+      var k2 = Math.round(tD*BFPS);          /* mouthTrail[k] is t = k/BFPS */
+      if(k2>=0 && k2<mouthTrail.length){
+        var a0 = mouthTrail[Math.max(0,k2-3)], b2 = mouthTrail[Math.min(mouthTrail.length-1,k2+1)];
+        var dtv = (b2[0]-a0[0]) || 1;
+        var dv = {
+          t:tD, x:b2[1]+(rng()-0.5)*0.12, y:b2[2]-0.12, z:b2[3]+(rng()-0.5)*0.12,
+          vx:clamp((b2[1]-a0[1])/dtv,-1.5,1.5)*0.5 + (rng()-0.5)*0.22,
+          vy:clamp((b2[2]-a0[2])/dtv,-1.5,1.5)*0.35 - 0.12 - rng()*0.22,
+          vz:clamp((b2[3]-a0[3])/dtv,-1.5,1.5)*0.5 + (rng()-0.5)*0.22,
+          r:0.012+rng()*0.010
+        };
+        dv.life = dropImpactTime(dv);
+        dropEvents.push(dv);
+        rippleList.push({t:tD+dv.life, x:dv.x+dv.vx*dv.life, z:dv.z+dv.vz*dv.life,
+                         amp:0.020, wl:0.17, spd:0.45});
+      }
+      tD += 0.13 + rng()*0.15;
+    }
+  }
+
+  return {frames:frames, ripples:rippleList};
+}
+
+/* --- helpers used by the bake --- */
+function trapezoid(x, T, ramp){
+  /* normalised distance travelled with a trapezoidal speed profile */
+  if(T<=0) return 1;
+  var r = Math.min(ramp, T*0.5);
+  var area = T - r;                  /* integral of the unit-height speed shape */
+  if(x<=0) return 0;
+  if(x>=T) return 1;
+  var s;
+  if(x<r) s = 0.5*x*x/r;
+  else if(x<T-r) s = 0.5*r + (x-r);
+  else { var y = T-x; s = (T-r) - 0.5*y*y/r; }
+  return s/area;
+}
+function bump(t, t0, r, f){
+  if(t<t0 || t>t0+r+f) return 0;
+  if(t<t0+r) return easeIO((t-t0)/r);
+  return 1-easeIO((t-t0-r)/f);
+}
+function hoofTarget(cfg, gx, gz, yaw, fi, splay, extra){
+  var hind = (fi>=2);
+  var home = hind? cfg.homeH : cfg.homeF;
+  var spl  = hind? cfg.splayH: cfg.splayF;
+  var lat  = lerp(home[0], spl[0], splay);
+  var fwd  = lerp(home[1], spl[1], splay);
+  if(extra){ lat += extra[0]||0; fwd += extra[1]||0; }
+  var side = (fi%2===0)? 1 : -1;
+  var lx = side*lat, lz = fwd;
+  var x = gx + Math.sin(yaw)*lz + Math.cos(yaw)*lx;
+  var z = gz + Math.cos(yaw)*lz - Math.sin(yaw)*lx;
+  return new T.Vector3(x, groundH(x,z), z);
+}
+function swingPos(sw, t){
+  var p = sat((t-sw.t0)/sw.dur);
+  var e = easeIO(p);
+  var lift = Math.sin(PI*p)*sw.lift;
+  return new T.Vector3(
+    lerp(sw.from.x, sw.to.x, e),
+    lerp(sw.from.y, sw.to.y, e) + lift,
+    lerp(sw.from.z, sw.to.z, e)
+  );
+}
+
+/* 2-bone neck solve in the body's sagittal plane */
+function solveNeck(cfg, bodyY, pitch, roll, yaw, gx, gz, mwx, mwy, mwz, drink, stum, t){
+  var nb = cfg.neckBase;
+  /* world mouth -> body local (undo yaw and pitch) */
+  var dx = mwx-gx, dy = mwy-bodyY, dz = mwz-gz;
+  var lx =  dx*Math.cos(yaw) - dz*Math.sin(yaw);
+  var lz =  dx*Math.sin(yaw) + dz*Math.cos(yaw);
+  var cp = Math.cos(pitch), sp = Math.sin(pitch);
+  var y2 = dy*cp + lz*sp;
+  var z2 = -dy*sp + lz*cp;
+  var vecZ = z2 - nb[0], vecY = y2 - nb[1];
+  var L1 = cfg.neckLen, L2 = cfg.headLen;
+  var D  = Math.sqrt(vecZ*vecZ + vecY*vecY);
+  D = clamp(D, 0.30, (L1+L2)*0.97);
+  var th = Math.atan2(vecY, vecZ);
+  var ca = clamp((L1*L1 + D*D - L2*L2)/(2*L1*Math.max(D,0.001)), -1, 1);
+  var A  = Math.acos(ca);
+  var neckDir = th + A*lerp(0.55, -0.35, drink);
+  var N = cfg.neckSegs;
+  var bulge = lerp(0.10, -0.16, drink) + 0.05*Math.sin(t*1.7) - 0.10*stum;
+  var E = new Array(N);
+  for(var i=0;i<N;i++){
+    E[i] = neckDir + bulge*Math.sin(PI*(i+0.5)/N);
+  }
+  /* actual pivot after the bulge, then aim the head at the mouth */
+  var pz = nb[0], py = nb[1];
+  for(var j=0;j<N;j++){ pz += (L1/N)*Math.cos(E[j]); py += (L1/N)*Math.sin(E[j]); }
+  var headE = Math.atan2(vecY + nb[1] - py, vecZ + nb[0] - pz);
+
+  /* the whole neck turns toward the pan while drinking, and the head leads it */
+  var dyaw = drink*(cfg.drinkYaw || 0);
+  var headYaw = dyaw*0.18 + (1-drink)*(0.10*Math.sin(t*0.62) + 0.05*Math.sin(t*1.9))
+                + 0.30*stum*Math.sin(t*9.0);
+  var jaw = drink*(0.10+0.075*Math.sin(t*TAU/0.42)) + 0.02*Math.max(0,Math.sin(t*0.9));
+  var ear = 0.10*Math.sin(t*1.3) - 0.30*stum + (drink>0.5? 0.18:0);
+  var tailSway = 0.18*Math.sin(t*1.15) + 0.35*stum + (drink>0.4? 0.30*Math.sin(t*3.1):0);
+  var teBase = lerp(-128, -150, drink);
+  var te = [teBase*D2R, (teBase+18)*D2R, (teBase+34)*D2R, tailSway*0.5];
+  return {
+    E:E, headE:headE, headYaw:headYaw, headRoll:0.06*Math.sin(t*0.9),
+    neckYaw:dyaw*0.82 + (1-drink)*0.05*Math.sin(t*0.8),
+    neckRoll:lerp(0.03,0.10,drink)*Math.sin(t*0.75) + 0.12*stum,
+    jaw:jaw, ear:ear, te:te, tailY:tailSway
+  };
+}
+
+/* ---------------------------------------------------------------------
+   9.8 the herd: mother + calf, both baked on the 20 s cycle
+   --------------------------------------------------------------------- */
+function prepareCfg(cfg){
+  var s = cfg;
+  s.LF = s.legF.slice();
+  s.LH = s.legH.slice();
+  s.reachVF = s.legF[0]+s.legF[1]+s.legF[2]+s.legF[3]*Math.cos(35*D2R);
+  s.reachVH = s.legH[0]+s.legH[1]+s.legH[2]+s.legH[3]*Math.cos(35*D2R);
+  s.headLen = 0.64*s.headScale;
+  s.EinitF = s.restF.map(d2r);
+  s.EinitH = s.restH.map(d2r);
+  /* limb presets in radians */
+  s.poseFr = { rest: s.poseF.rest.map(d2r), fold: s.poseF.fold.map(d2r) };
+  s.poseHr = { rest: s.poseH.rest.map(d2r), fold: s.poseH.fold.map(d2r) };
+  s.aLimFr = [ s.aLimF[0]*D2R, s.aLimF[1]*D2R ];
+  s.aLimHr = [ s.aLimH[0]*D2R, s.aLimH[1]*D2R ];
+  /* the two ends of the fold range: how far down a hoof may be placed, and
+    how far under the body it can still be reached with a folded limb */
+  s.reachMaxF = legReach(s, false, -0.45, 0.0);
+  s.reachMaxH = legReach(s, true,  -0.45, 0.0);
+  s.foldMinF  = legReach(s, false,  1.25, 0.0);
+  s.foldMinH  = legReach(s, true,   1.25, 0.0);
+}
+
+function bootAnimals(){
+  prepareCfg(MOTHER);
+  prepareCfg(CALF);
+
+  var mumCircuit  = buildCircuit(WPTS_MUM);
+  var calfCircuit = buildCircuit(WPTS_CALF);
+
+  /* mother: walk in, step wide, lower, drink, lift (drips), walk off */
+  var mumSched = {
+    approach: 6.9,
+    tStop1: 5.0,
+    tGo2: 13.1,
+    stumbles: [],
+    drip: [11.30, 12.55],
+    kSplay:  [[0,0],[5.05,0],[6.5,1],[12.3,1],[13.2,0],[LOOP,0]],
+    kCrouch: [[0,0],[5.2,0],[6.9,1],[11.9,1],[13.1,0],[LOOP,0]],
+    kDrink:  [[0,0],[6.5,0],[7.7,1],[10.5,1],[11.4,0],[LOOP,0]],
+    forced: [
+      [5.15,0,0.55],[5.55,1,0.55],           /* front legs step wide   */
+      [5.95,2,0.50],[6.30,3,0.50],           /* hind legs brace out    */
+      [12.35,1,0.52],[12.62,0,0.52]         /* front legs back under  */
+    ]
+  };
+
+  /* calf: follows, trips at the wet edge, recovers, drinks, follows again */
+  var calfSched = {
+    approach: 7.4,
+    tStop1: 5.9,
+    tGo2: 13.6,
+    stumbles: [5.30, 15.90],
+    drip: [11.20, 12.15],
+    kSplay:  [[0,0],[6.4,0],[7.7,1],[12.6,1],[13.7,0],[LOOP,0]],
+    kCrouch: [[0,0],[6.6,0],[8.0,1],[11.9,1],[13.6,0],[LOOP,0]],
+    kDrink:  [[0,0],[7.6,0],[8.7,1],[10.4,1],[11.3,0],[LOOP,0]],
+    forced: [
+      /* stumble 1 at the wet edge: foreleg slams forward, hind leg shoots
+         out, the second foreleg catches it, then it is upright again */
+      [5.34,0,0.24,[0.34,0.16]], [5.52,3,0.26,[-0.06,0.34]],
+      [5.70,1,0.26,[0.28,0.12]], [5.90,2,0.28,[-0.05,0.18]],
+      /* settle into the drinking stance */
+      [6.55,0,0.46],[6.85,1,0.46],[7.15,2,0.44],[7.42,3,0.44],
+      /* bring the front legs back under and stand up */
+      [12.65,1,0.46],[13.00,0,0.46],
+      /* stumble 2 while trotting after her */
+      [15.94,1,0.24,[0.26,0.10]], [16.12,2,0.26,[-0.06,0.24]]
+    ]
+  };
+
+  var mum = new Giraffe(MOTHER);
+  var calf = new Giraffe(CALF);
+  scene.add(mum.root);
+  scene.add(calf.root);
+
+  /* remember the rest offset of every hoof plate for the exact anchoring */
+  [mum,calf].forEach(function(g){
+    for(var i=0;i<4;i++){ g.legs[i].hoofHome = g.legs[i].hoof.position.clone(); }
+  });
+
+  var bm = bakeAnimal(MOTHER, mumCircuit, mumSched);
+  var bc = bakeAnimal(CALF, calfCircuit, calfSched);
+  bm.ripples.concat(bc.ripples).forEach(function(r){ ripEvents.push(r); });
+
+  herd = {
+    members: [
+      {g:mum,  bake:bm},
+      {g:calf, bake:bc}
+    ],
+    frame: function(loopT, dt){
+      for(var i=0;i<this.members.length;i++){
+        var m = this.members[i];
+        var f = loopT*BFPS;
+        var i0 = clamp(Math.floor(f), 0, NFRAME-1);
+        var a = m.bake.frames[i0], b = m.bake.frames[i0+1];
+        m.g.setFrame(lerpFrame(a,b,f-i0));
+      }
+      /* keep the shadow frustum centred on the animals */
+      var mx = (mum.root.position.x + calf.root.position.x)*0.5;
+      var mz = (mum.root.position.z + calf.root.position.z)*0.5;
+      sun.target.position.set(mx, 1.2, mz);
+      sun.position.copy(SUN_DIR).multiplyScalar(46).add(sun.target.position);
+      sun.target.updateMatrixWorld();
+    }
+  };
+}
+
+function lerpFrame(a,b,u){
+  if(u<=0) return a;
+  var o = {
+    bx:lerp(a.bx,b.bx,u), by:lerp(a.by,b.by,u), bz:lerp(a.bz,b.bz,u),
+    yaw:lerp(a.yaw,b.yaw,u), pitch:lerp(a.pitch,b.pitch,u), roll:lerp(a.roll,b.roll,u),
+    fx:[], fy:[], fz:[], az:[], E:[], ne:[], te:[], mouth:[]
+  };
+  for(var i=0;i<4;i++){
+    o.fx[i]=lerp(a.fx[i],b.fx[i],u); o.fy[i]=lerp(a.fy[i],b.fy[i],u); o.fz[i]=lerp(a.fz[i],b.fz[i],u);
+    o.az[i]=lerp(a.az[i],b.az[i],u);
+    o.E[i]=[0,0,0,0];
+    for(var j=0;j<4;j++) o.E[i][j]=lerp(a.E[i][j],b.E[i][j],u);
+  }
+  for(var k=0;k<a.ne.length;k++) o.ne[k]=lerp(a.ne[k],b.ne[k]||a.ne[k],u);
+  for(var m2=0;m2<4;m2++) o.te[m2]=lerp(a.te[m2],b.te[m2]||a.te[m2],u);
+  o.headE=lerp(a.headE,b.headE,u); o.headYaw=lerp(a.headYaw,b.headYaw,u); o.headRoll=lerp(a.headRoll,b.headRoll,u);
+  o.neckYaw=lerp(a.neckYaw,b.neckYaw,u); o.neckRoll=lerp(a.neckRoll,b.neckRoll,u);
+  o.jaw=lerp(a.jaw,b.jaw,u); o.ear=lerp(a.ear,b.ear,u); o.tailY=lerp(a.tailY,b.tailY,u);
+  return o;
+}
+
+/* ===== ANIMALS: END ===== */
+
+/* =====================================================================
+   10. main loop
+   ===================================================================== */
+var clock = { last: 0 };
+
+function frame(now){
+  var dt = Math.min(0.05, (now - clock.last)/1000 || 0.016);
+  clock.last = now;
+  var loopT = (now*0.001) % LOOP;
+
+  updateCamera(dt);
+  if(herd){
+    try { herd.frame(loopT, dt); } catch(err){ herd = null; }
+  }
+  updateEffects(loopT);
+  renderer.render(scene, camera);
+}
+
+function onResize(){
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+
+function init(){
+  initRenderer();
+  initLights();
+  initSky();
+  initTerrain();
+  buildWater();
+  initRocks();
+  initTrees();
+  initGrass();
+  initBranches();
+  initEffects();
+  initControls();
+  /* the animals are the most complicated part of the scene: if their set-up
+     ever fails, the waterhole itself must still be there */
+  try { bootAnimals(); } catch(e){ herd = null; }
+  window.addEventListener('resize', onResize);
+  renderer.setAnimationLoop(frame);
+}
+
+if(document.readyState === 'complete' || document.readyState === 'interactive'){ init(); }
+else { window.addEventListener('load', init); }
+
+})();
+</script>
+</body>
+</html>
