@@ -126,7 +126,7 @@ $('vc').addEventListener('click',function(){d.close()});
 var ed=$('em'),ex=$('emx'),ef=$('emf'),ey=$('emy'),en=$('emn'),SITE=location.protocol==='file:'?'https://giraffebench.net/'+(g.dataset.edition==='2'?'v2/':''):new URL('.',location.href).href,ELANG=document.documentElement.lang==='de'?'&lang=de':'';
 g.addEventListener('click',function(e){var b=e.target.closest('.emb');if(!b||!ed.showModal)return;e.preventDefault();
   var q='embed.html?run='+encodeURIComponent(b.dataset.run)+ELANG,tt=('GiraffeBench: '+b.dataset.title).replace(/&/g,'&amp;').replace(/"/g,'&quot;');
-  ex.value='<iframe src="'+SITE+q.replace('&','&amp;')+'" title="'+tt+'" style="width:100%;max-width:800px;aspect-ratio:16/10;border:0;border-radius:12px" loading="lazy" allow="fullscreen"></iframe>';
+  ex.value='<iframe src="'+SITE+q.replace('&','&amp;')+'" title="'+tt+'" style="display:block;width:100%;max-width:800px;aspect-ratio:16/9;margin:1.5em auto;border:0;border-radius:12px" loading="lazy" allow="fullscreen"></iframe>';
   en.textContent=b.dataset.title;ef.src=q;ey.textContent=ey.dataset.t||ey.textContent;ey.dataset.t=ey.textContent;ed.showModal();ex.focus();ex.select()});
 ey.addEventListener('click',async function(){
   ex.select();

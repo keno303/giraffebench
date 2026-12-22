@@ -414,7 +414,7 @@ def write_embeds(runs):
         catalog[r['folder']]=entry
     (OUT/'embed.json').write_text(json.dumps(catalog,ensure_ascii=False)+'\n')
     template=(ROOT/'embed.html').read_text()
-    (OUT/'embed.html').write_text(template.replace('logo-light.png','../logo-light.png').replace('logo-dark.png','../logo-dark.png'))
+    (OUT/'embed.html').write_text(template.replace('logo-dark.png','../logo-dark.png'))
     for directory in [ROOT,OUT]:
         # file:// cannot reliably fetch adjacent JSON. Use a generated script only there.
         (directory/'embed-local.js').write_text('window.embedCatalog='+ (directory/'embed.json').read_text().strip()+';\n')

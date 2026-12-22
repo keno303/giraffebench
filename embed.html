@@ -3,48 +3,66 @@
 <meta name="robots" content="noindex">
 <title>GiraffeBench</title>
 <style>
-:root{--bg:#f2f1ec;--fg:#16140f;--muted:#666158;--line:#dddad0;--card:#fffefa;--chip:#e9e6dc;--accent:#8a4a0f;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--bg:#100f0d;--fg:#f2efe8;--muted:#a9a397;--line:#2b2924;--card:#191815;--chip:#262420;--accent:#ecb256;color-scheme:dark}}
+/* A picture in someone else's article: the still fills the frame and the caption sits on it. Colours are fixed, because
+   the host page may be light while the reader's system is dark. Once the scene runs, the caption becomes a slim bar below it. */
 *{box-sizing:border-box}
-html,body{height:100%;margin:0}
-body{display:flex;flex-direction:column;background:var(--card);color:var(--fg);font:14px/1.4 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;overflow:hidden}
-a{color:inherit}
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.stage{position:relative;flex:1;min-height:0;background:#111}
-.stage img,.stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
+html,body{height:100%;margin:0;background:transparent}
+#fr{position:relative;display:flex;flex-direction:column;height:100%;overflow:hidden;background:#161613;color:#fff}
+body{overflow:hidden;font:14px/1.35 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+/* The code copied before 22 Dec 2026 makes a 16:10 frame without a margin, so the text below touched it. In such a frame
+   the picture stays 16:9 and the rest is left transparent: that is the missing gap. Do not set a color-scheme here:
+   browsers paint an opaque ground when it differs from the host page (heise.de sets none). */
+@media (max-aspect-ratio:17/10){#fr{height:56.25vw;border-radius:12px}}
+.stage{position:relative;flex:1;min-height:0}
+.stage img,.stage iframe,.play{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
 .stage img{object-fit:cover}
-.gate{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:.45rem;padding:1rem;
-  background:linear-gradient(to top,rgba(0,0,0,.62),rgba(0,0,0,0) 55%)}
-.play{display:inline-flex;align-items:center;gap:.5rem;padding:.6rem 1.05rem;border:0;border-radius:99px;background:#fffefa;color:#16140f;font:inherit;font-weight:700;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.35)}
-.play:hover{background:#fff}
-.play svg{width:.85em;height:.85em;fill:currentColor}
-.ext{margin:0;max-width:34rem;text-align:center;font-size:.75rem;color:rgba(255,255,255,.86)}
-.bar{flex:none;display:flex;align-items:center;gap:.75rem;padding:.55rem .8rem;border-top:1px solid var(--line)}
+.play{padding:0;background:none;cursor:pointer}
+.play:focus-visible{outline:none}
+.bar{position:absolute;inset:auto 0 0;display:flex;align-items:center;gap:12px;padding:72px 16px 16px;pointer-events:none;
+  background:linear-gradient(to top,rgba(12,12,9,.82),rgba(12,12,9,.58) 42%,rgba(12,12,9,0))}
+.disc{flex:none;display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:#fff;color:#161613;transition:transform .15s ease-out}
+.disc svg{width:18px;height:18px;margin-left:3px;fill:currentColor}
+.stage:has(.play:hover)+.bar .disc{transform:scale(1.08)}
+.stage:has(.play:focus-visible)+.bar .disc{outline:3px solid #fff;outline-offset:3px}
 .who{min-width:0;flex:1}
-.who b{display:block;font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.who span{display:block;font-size:.78rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.src{flex:none;display:flex;align-items:center;gap:.45rem;font-size:.78rem;font-weight:700;text-decoration:none;color:var(--muted)}
-.src:hover{color:var(--accent)}
-.src img{width:26px;height:26px;border-radius:7px;background:#fff;padding:3px}
-@media (prefers-color-scheme:dark){.src img{background:#000}}
-.miss{margin:auto;padding:1rem;text-align:center;color:var(--muted)}
-@media (max-width:420px){.src span{display:none}.ext{font-size:.7rem}}
+.who b{display:block;font-size:17px;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who span{display:block;font-size:13px;color:rgba(255,255,255,.86);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who .ext{font-size:12px;white-space:normal}
+.who .ext:empty{display:none}
+.src{flex:none;display:flex;align-items:center;gap:8px;min-height:32px;font-size:13px;font-weight:600;color:#fff;text-decoration:none;pointer-events:auto}
+.src:hover span{text-decoration:underline;text-underline-offset:3px}
+.src:focus-visible{outline:2px solid #fff;outline-offset:4px;border-radius:4px}
+/* the logo file has a black ground; screen leaves only the white mark */
+.src img{display:block;width:auto;height:24px;mix-blend-mode:screen}
+.on .bar{position:static;flex:none;padding:4px 12px;background:none;pointer-events:auto}
+.on .disc,.on .ext{display:none}
+.on .who{display:flex;align-items:baseline;gap:8px}
+.on .who b{flex:none;max-width:60%;font-size:13px}
+.on .who span{font-size:12px}
+.on .src img{height:18px}
+.gone .bar{background:none}
+.gone .disc{display:none}
+.gone .who{visibility:hidden}
+.miss{margin:0;position:absolute;inset:0;display:grid;place-items:center;padding:16px;text-align:center;color:rgba(255,255,255,.8)}
+@media (max-width:480px){.bar{padding:56px 12px 12px;gap:10px}.disc{width:44px;height:44px}.who b{font-size:15px}.who span{font-size:12px}.who .ext{font-size:11px}.src span{display:none}}
+@media (prefers-reduced-motion:reduce){.disc{transition:none}}
 </style></head>
 <body>
-<div class="stage" id="st"></div>
-<div class="bar"><div class="who"><b id="nm">GiraffeBench</b><span id="mt"></span></div>
-<a class="src" id="src" href="https://giraffebench.net/" target="_blank" rel="noopener"><img src="logo-light.png" alt=""><span>GiraffeBench</span></a></div>
+<div id="fr"><div class="stage" id="st"></div>
+<div class="bar"><span class="disc" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M1 0l9 5-9 5z"/></svg></span>
+<div class="who"><b id="nm">GiraffeBench</b><span id="mt"></span><span class="ext" id="xt"></span></div>
+<a class="src" id="src" href="https://giraffebench.net/" target="_blank" rel="noopener"><img src="logo-dark.png" alt=""><span>GiraffeBench</span></a></div></div>
 <script>
 (function(){
 var P=new URLSearchParams(location.search),run=P.get('run')||'',de=P.get('lang')==='de';
-var T=de?{play:'Giraffe laufen lassen',ext:'Beim Start lädt die Seite zusätzlich Inhalte von {h}.',none:'Beim Start lädt die Seite nur Dateien von dieser Website.',
+var T=de?{play:'Giraffe laufen lassen',ext:'Lädt beim Start auch Inhalte von {h}',
   miss:'Diesen Lauf gibt es nicht auf GiraffeBench.',still:'Standbild der Giraffe von ',frame:'Giraffe von ',card:'Zur Karte auf GiraffeBench'}
- :{play:'Let the giraffe walk',ext:'Starting it also loads content from {h}.',none:'Starting it loads only files from this site.',
+ :{play:'Let the giraffe walk',ext:'Also loads content from {h} when started',
   miss:'This run does not exist on GiraffeBench.',still:'Still of the giraffe by ',frame:'Giraffe by ',card:'Open the card on GiraffeBench'};
 document.documentElement.lang=de?'de':'en';
 var st=document.getElementById('st');
 function el(n,a){var x=document.createElement(n);for(var k in a)x.setAttribute(k,a[k]);return x}
-if(matchMedia('(prefers-color-scheme:dark)').matches)document.querySelector('.src img').src='logo-dark.png';
+function miss(){st.innerHTML='';document.body.className='gone';var m=el('p',{class:'miss'});m.textContent=T.miss;st.appendChild(m)}
 function loadCatalog(){
   if(location.protocol!=='file:')return fetch('embed.json').then(r=>r.json());
   return new Promise((resolve,reject)=>{
@@ -57,21 +75,21 @@ function loadCatalog(){
 }
 loadCatalog().then(function(D){
   var r=Object.hasOwn(D,run)?D[run]:null;
-  if(!r){st.innerHTML='';var m=el('p',{class:'miss'});m.textContent=T.miss;st.appendChild(m);return}
+  if(!r){miss();return}
   var name=de?r.de.n:r.en.n;
   document.title=name+' · GiraffeBench';
   document.getElementById('nm').textContent=name;
   document.getElementById('mt').textContent=de?r.de.m:r.en.m;
   var src=document.getElementById('src');src.href=new URL(r.s?(de?'de.html':'index.html')+'#run-'+encodeURIComponent(run):(de?'quant-vergleich.html':'quants.html'),location.href).href;src.title=T.card;src.setAttribute('aria-label',T.card);
   var img=el('img',{src:'bilder/'+run+'.jpg',alt:T.still+name,width:800,height:413});
-  var gate=el('div',{class:'gate'}),b=el('button',{type:'button',class:'play'}),x=el('p',{class:'ext'});
-  b.innerHTML='<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0l9 5-9 5z"/></svg>';b.appendChild(document.createTextNode(T.play));
-  x.textContent=r.x.length?T.ext.replace('{h}',r.x.join(', ')):T.none;
-  gate.appendChild(b);gate.appendChild(x);st.appendChild(img);st.appendChild(gate);
+  var b=el('button',{type:'button',class:'play','aria-label':T.play+': '+name,title:T.play});
+  // Only worth a line when the scene contacts someone other than this site.
+  if(r.x.length)document.getElementById('xt').textContent=T.ext.replace('{h}',r.x.join(', '));
+  st.appendChild(img);st.appendChild(b);
   b.addEventListener('click',function(){
     var f=el('iframe',{src:'g/'+run+'/index.html',title:T.frame+name,allow:'fullscreen'});
-    st.innerHTML='';st.appendChild(f);f.focus()});
-}).catch(function(){var m=el('p',{class:'miss'});m.textContent=T.miss;st.appendChild(m)});
+    st.innerHTML='';document.body.className='on';st.appendChild(f);f.focus()});
+}).catch(miss);
 })();
 </script>
 </body></html>

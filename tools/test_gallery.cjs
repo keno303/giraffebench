@@ -6,12 +6,15 @@ const assert=require('node:assert/strict');
 const b=await chromium.launch();
 try{
 const p=await b.newPage();p.setDefaultTimeout(4500);
+// v1.html sends German browsers to v1-de.html unless a language was picked before.
+await p.addInitScript(()=>{try{localStorage.setItem('lang','en')}catch{}});
 const errors=[];p.on('pageerror',e=>errors.push(e.message));
 await p.route(/^https?:/,r=>r.abort());
 await p.route('**/g/**',r=>r.fulfill({body:'scene'}));
 const base='file://'+process.cwd()+'/';
 for(const [dir,lang,w] of [['v2/','de',1300],['','de',1300],['v2/','index',390],['','index',390],['v2/','de',320],['v2/','de',820]]){
- const url=base+dir+lang+'.html',id=(dir?'v2':'v1')+w;
+ // The 1.0 galleries live in v1*.html; index.html and de.html only forward to 2.0.
+ const url=base+(dir?dir+lang:lang==='de'?'v1-de':'v1')+'.html',id=(dir?'v2':'v1')+w;
  await p.setViewportSize({width:w,height:930});await p.goto(url);
  await p.locator('.intro summary').focus();
  await p.keyboard.press('Enter');
