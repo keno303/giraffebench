@@ -9,6 +9,9 @@ import html
 import json
 import re
 import shutil
+import subprocess
+import urllib.request
+from datetime import date
 from pathlib import Path
 
 import version_assets
@@ -111,7 +114,8 @@ def collect(batch):
             raise ValueError(f'Missing reviewed scene in v2/g/{key}')
         runs.append(dict(folder=key, stem=key.rsplit('-', 1)[0], h=h, model=item['model'] or row['model'],
                          name=item['name'] or row['model'], sec=int(row['seconds']), cloud=row['provider']=='openrouter-floor',
-                         open=item['open']=='1', x=item['extreme']=='1', version=row['harness_version'],
+                         # A cloud model with published weights is open, whatever the review sheet says.
+                         open=item['open']=='1' or bool(MODELS.get(key.rsplit('-', 1)[0],{}).get('cloud',{}).get('hf')), x=item['extreme']=='1', version=row['harness_version'],
                          **{k:row.get(k) for k in ('tokens_input','tokens_output','tokens_cached','tokens_reasoning','requests')},
                          tested=row.get('end','')[:10],
                          runtime=row['runtime_build'] or row['provider'], tokens=row['tokens_total'],
@@ -209,6 +213,39 @@ MODELS = json.loads((ROOT/'tools/waterhole-models.json').read_text())
 RUN_NOTES = json.loads((ROOT/'tools/v2-run-notes.json').read_text())
 
 
+# Snapshot of the community ranking, refreshed with --ranking. The gallery prints it instead of asking the Worker,
+# so opening the gallery contacts no other host.
+RANKING_FILE = ROOT/'tools/v2-ranking.json'
+RANKING_API = 'https://giraffen-duell-v2.ct3003.workers.dev/ranking'
+
+
+def fetch_ranking():
+    request = urllib.request.Request(RANKING_API, headers={'User-Agent': 'giraffebench-build'})
+    data = json.load(urllib.request.urlopen(request, timeout=30))
+    if not data['rows']:
+        raise ValueError('Empty ranking')
+    rows = {x['folder']: dict(elo=x['elo'], n=x['n'], rank=x['rank'], prov=x['prov'], best=x['best'], worst=x['worst']) for x in data['rows']}
+    RANKING_FILE.write_text(json.dumps(dict(date=date.today().isoformat(), votes=data['votes'], rows=rows), indent=1)+'\n')
+
+
+def ranking():
+    return json.loads(RANKING_FILE.read_text())
+
+
+def long_date(d, de):
+    # Same date format as 1.0: 3. Dezember 2026 / December 3, 2026
+    months=(['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'] if de else
+            ['January','February','March','April','May','June','July','August','September','October','November','December'])
+    y,m,d_=d[:10].split('-')
+    return f'{int(d_)}. {months[int(m)-1]} {y}' if de else f'{months[int(m)-1]} {int(d_)}, {y}'
+
+
+def money(x, de):
+    # 2 decimals; below 0.10 two significant digits
+    v='0' if x==0 else f'{x:.2f}' if x>=0.1 else f'{x:.{1-math.floor(math.log10(x))}f}'
+    return v.replace('.',',')+' $' if de else '$'+v
+
+
 def memory(model):
     size=sum(part['size'] for part in model.get('files', []))/1e9
     return math.ceil(round(size+max(1.5,size*.1),3)) if size else ''
@@ -224,25 +261,22 @@ def duration(r):
     return f'{s} s' if s<120 else f'{round(s/60)} min'
 
 
-def panel(r, de, hidden):
+def panel(r, de, hidden, ranks):
     tr=lambda a,b: a if de else b
     def number(v):
         return format(int(v),',').replace(',', '.' if de else ',') if v not in (None,'') else '–'
     def dec(v):
         return str(v).replace('.',',') if de else str(v)
-    def day(d):
-        # Same date format as Classic: 3. Dezember 2026 / December 3, 2026
-        months=(['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'] if de else
-                ['January','February','March','April','May','June','July','August','September','October','November','December'])
-        y,m,d_=d[:10].split('-')
-        return f'{int(d_)}. {months[int(m)-1]} {y}' if de else f'{months[int(m)-1]} {int(d_)}, {y}'
-    def usd(x):
-        # Same money format as Classic.
-        v='0' if x==0 else dec(f'{x:.2f}' if x>=0.1 else f'{x:.{1-math.floor(math.log10(x))}f}')   # 2 decimals; below 0.10 two significant digits
-        return f'{v} $' if de else f'${v}'
-    def row(label, value, wide=False):
-        css=' class="wide"' if wide else ''
-        return f'<div{css}><dt>{label}</dt><dd>{value}</dd></div>'
+    def short(v):
+        # 126.883.555 is hard to read on a card: 126,9 Mio. (the exact figure is in the details)
+        if v in (None,'') or int(v)<1e6:
+            return number(v)
+        return dec(f'{int(v)/1e6:.1f}')+tr(' Mio.','M')
+    day=lambda d: long_date(d,de)
+    usd=lambda x: money(x,de)
+    def row(label, value, wide=False, css=''):
+        css=' '.join(filter(None,['wide' if wide else '',css]))
+        return f'<div{f" class={chr(34)}{css}{chr(34)}" if css else ""}><dt>{label}</dt><dd>{value}</dd></div>'
     key=r['folder']
     model=MODELS.get(r['stem'],{})
     cloud=model.get('cloud')
@@ -256,100 +290,116 @@ def panel(r, de, hidden):
     else:
         shot='<div class="noshot">'+tr('Keine lauffähige Szene','No working scene')+'</div>'
         embed=''
-    tags='<span class="tag ow">Open Weights</span>' if r['open'] else '<span class="tag cw">Closed</span>' if cloud else ''
+    score=ranks['rows'].get(key) if r['ok'] else None
+    tags=''
+    if score:
+        place=score['rank'] if not score['prov'] or score['best']==score['worst'] else f"{score['best']}–{score['worst']}"
+        hint=tr(f"Community-Rangliste, Stand {day(ranks['date'])}: {score['n']} Duelle",f"Community ranking as of {day(ranks['date'])}: {score['n']} duels")
+        if score['prov']:
+            hint+=tr(', deshalb vorläufig',', so still provisional')
+        page,anchor=PAGES['de' if de else 'en'][1],PAGES['de' if de else 'en'][3]
+        tags+=f'<a class="tag rk" href="{page}#{anchor}" title="{hint}">{tr("Platz","Rank")} {place} · {score["elo"]} {tr("Punkte","points")}</a>'
+    tags+='<span class="tag ow">Open Weights</span>' if r['open'] else '<span class="tag cw">Closed</span>' if cloud else ''
     tags+='<span class="tag cl">Cloud</span>' if r['cloud'] else '<span class="tag lo">'+tr('lokal getestet','tested locally')+'</span>'
-    tags+=f'<span class="tag">{esc(harness(r))}</span>'
+    tags+=f'<span class="tag hv">{esc(harness(r))}</span>'   # only shown where the harness tabs are not
+    # Details in three groups: what the model is, how it was tested, what the run used.
+    about=test=use=''
     sub=runtime
-    info=''
     if cloud:
-        # Same facts as a Classic cloud card: OpenRouter model, weights, release day, serving provider.
-        sub=esc(cloud['vendor'])+' · OpenRouter'
+        sub=esc(cloud['vendor'])
         url='https://openrouter.ai/'+esc(cloud['or_id'])
-        info+=row(tr('Modell bei OpenRouter','Model on OpenRouter'),f'<a href="{url}">{esc(cloud["or_id"])}</a>')
-        weights=f'<a href="https://huggingface.co/{esc(cloud["hf"])}">{esc(cloud["hf"])}</a>' if cloud['hf'] else tr('Geschlossenes Modell, Gewichte nicht veröffentlicht','Closed model, weights not published')
-        info+=row(tr('Gewichte','Weights'),weights)
-        info+=row(tr('Erschienen','Released'),day(cloud['created'])+' <span class="muted">('+tr('Tag, an dem das Modell bei OpenRouter erschien','date the model was added to OpenRouter')+')</span>')
-        runtime=tr('Cloud über OpenRouter, ausgeliefert von ','Cloud via OpenRouter, served by ')+esc(r.get('served') or cloud['vendor'])
-        reasoning=r.get('rbilled') or r.get('tokens_reasoning')
-        think=tr('Voreinstellung des Modells','Model default')+' <span class="muted">('+tr('pi und OpenCode schickten OpenRouter keine Thinking-Einstellung, es galt die Voreinstellung des Modells','pi and OpenCode sent no thinking setting to OpenRouter, so the model default applied')+')</span>'
-        if reasoning not in (None,'','0'):
-            think+='<br>'+number(reasoning)+tr(' Reasoning-Tokens abgerechnet',' reasoning tokens billed')
+        about+=row('OpenRouter',f'<a href="{url}">{esc(cloud["or_id"])}</a>')
+        weights=f'<a href="https://huggingface.co/{esc(cloud["hf"])}">{esc(cloud["hf"])}</a>' if cloud['hf'] else tr('nicht veröffentlicht','not published')
+        about+=row(tr('Gewichte','Weights'),weights)
+        runtime=tr('Cloud, ausgeliefert von ','Cloud, served by ')+esc(r.get('served') or cloud['vendor'])
     elif model:
         scale=tr(' Mrd.',' B')
         params=dec(model['parameters'])+scale+' '+model['arch']
         sub=f'{params} · ≈ {memory(model)} GB · {runtime}'
-        info+=row(tr('Parameter','Parameters'),params+', '+dec(model['active'])+scale+tr(' aktiv',' active'))
-        info+=row(tr('Speicher','Memory'),f'≈ {memory(model)} GB')
-        info+=row(tr('Quantisierung','Quantization'),esc(model['quant']))
+        about+=row(tr('Parameter','Parameters'),params+', '+dec(model['active'])+scale+tr(' aktiv',' active'))
+        about+=row(tr('Speicher','Memory'),f'≈ {memory(model)} GB')
+        about+=row(tr('Quantisierung','Quantization'),esc(model['quant']))
         files=''
         for f in model['files']:
             label=esc(f['path'].split('/')[-1])
             # a file may name its own URL (Ollama registry) instead of the Hugging Face repo
             url=f.get('url') or f'https://huggingface.co/{model["repo"]}/blob/main/{f["path"]}'
             files+=f'<li><a href="{esc(url)}">{label}</a> · {dec(round(f["size"]/1e9,1))} GB<code>{f["sha256"]}</code></li>'
-        info+=row(tr('Modelldatei','Model file'),esc(model.get('source',model['repo']))+f'<details class="hashes"><summary>{esc(model.get("format","GGUF"))} · SHA256</summary><ul class="hash">{files}</ul></details>')
-        info+=row(tr('Erschienen','Released'),day(model['date']))
-    info+=row(tr('Testsystem','Test system'),runtime)
-    info+=row('Harness',esc(harness(r)))
+        about+=row(tr('Modelldatei','Model file'),esc(model.get('source',model['repo']))+f'<details class="hashes"><summary>{esc(model.get("format","GGUF"))} · SHA256</summary><ul class="hash">{files}</ul></details>')
+    released=cloud['created'] if cloud else model.get('date')
+    if released:
+        sub+=' · '+tr('erschienen ','released ')+day(released)
+    test+=row(tr('Testsystem','Test system'),runtime)
+    test+=row('Harness',esc(harness(r)))
     if cloud:
-        info+=row('Thinking',think)
+        test+=row('Thinking',tr('Voreinstellung des Modells','Model default'))
     if r.get('tested'):
-        info+=row(tr('Testdatum','Test date'),day(r['tested']))
-    info+=row(tr('Coding-Zeit','Coding time'),duration(r)+' · '+number(r.get('requests'))+tr(' Anfragen',' requests'))
+        test+=row(tr('Testdatum','Test date'),day(r['tested']))
+    if r.get('requests') not in (None,''):
+        test+=row(tr('Anfragen','Requests'),number(r['requests']))
     notes=[]
     if len(r.get('seconds',[]))>1:
         notes.append(tr('Zwei Versuche zusammen. Im ersten fehlte die index.html.', 'Both attempts included. The first produced no index.html.'))
-        info+=row(tr('Versuche','Attempts'),' + '.join(f'{s//60} min {s%60:02} s' for s in r['seconds']))
+        test+=row(tr('Versuche','Attempts'),' + '.join(f'{s//60} min {s%60:02} s' for s in r['seconds']))
     hosts=external_hosts(key) if r['ok'] else []
     if hosts:
         names=', '.join({'cdn.jsdelivr.net':'jsDelivr','unpkg.com':'unpkg'}.get(h,h) for h in hosts)
-        notes.append(tr(f'Lädt Three.js über {names}. Internet erforderlich.', f'Loads Three.js via {names}. Internet required.'))
+        test+=row('Three.js',tr(f'lädt über {names}, braucht Internet', f'loads via {names}, needs internet'))
     if key in RUN_NOTES:
         notes.append(esc(tr(RUN_NOTES[key]['de'], RUN_NOTES[key]['en'])))
+    raw_reasoning=int(r.get('tokens_reasoning') or 0)
     if cloud and r.get('rbilled') and r.get('tokens_reasoning') in (None,'','0'):
         r=dict(r,tokens_reasoning=r['rbilled'])   # pi logs no reasoning count; OpenRouter's billed figure fills it
     output=r.get('tokens_output')
-    tps=round(int(output)/r['sec'],3) if output not in (None,'') and r['sec'] else ''
-    stats=[(tr('Coding-Zeit','Coding time'),duration(r)),(tr('Tempo','Speed'),dec(round(tps,1))+' Tok/s' if tps!='' else '–'),
-           (tr('Neue Tokens','New tokens'),number(r.get('fresh'))),(tr('Inkl. Cache','Incl. cache'),number(r['tokens']))]
-    breakdown=[(tr('Eingabe neu','New input'),'tokens_input'),(tr('Aus Cache','Cached'),'tokens_cached'),
-               (tr('Ausgabe','Output'),'tokens_output'),('Reasoning','tokens_reasoning')]
-    info+=row('Tokens',number(r['tokens'])+' · '+tr('inkl. Cache','incl. cache'))
-    for label,field in breakdown:
+    # pi counts reasoning as output, OpenCode lists it separately (then the total only adds up with it).
+    count=lambda field: int(r.get(field) or 0)
+    generated=count('tokens_output')
+    if raw_reasoning and count('tokens')==count('tokens_input')+count('tokens_cached')+generated+raw_reasoning:
+        generated+=raw_reasoning
+    tps=round(generated/r['sec'],3) if output not in (None,'') and r['sec'] else ''
+    speed=dec(round(tps,1))+' Tok/s' if tps!='' else '–'
+    use+=row(tr('Tempo','Speed'),speed,css='small-only')   # phones drop it from the card
+    use+=row(tr('Tokens gesamt','Total tokens'),number(r['tokens']))
+    for label,field in [(tr('Eingabe neu','New input'),'tokens_input'),(tr('Aus Cache','Cached'),'tokens_cached'),
+                        (tr('Ausgabe','Output'),'tokens_output'),('Reasoning','tokens_reasoning')]:
         if r.get(field) not in (None,''):
-            info+=row(label,number(r[field]))
+            use+=row(label,number(r[field]))
     price=''
+    third=(tr('Neue Tokens','New tokens'),short(r.get('fresh')))
     if cloud:
         per=lambda x:usd(x*1e6)
-        listed=tr('Listenpreis pro Million Tokens: {i} Eingabe, {c} Cache, {o} Ausgabe','list price per million tokens: {i} input, {c} cached, {o} output').format(
-            i=per(cloud['prompt']),o=per(cloud['completion']),c=per(cloud['cache'] if cloud['cache'] is not None else cloud['prompt']))
         cost=r.get('cost')
         if cost is not None:
             price=f'{cost:.8f}'
-        info+=row(tr('OpenRouter-Kosten (real, über API)','OpenRouter cost (real, via API)'),(usd(cost) if cost is not None else '–')+f' <span class="muted">({listed})</span>',True)
-        stats=[stats[0],(tr('Tempo (Anbieter)','Speed (provider)'),stats[1][1]),(tr('Kosten (real, API)','Cost (real, API)'),usd(cost) if cost is not None else '–'),stats[3]]
+        third=(tr('API-Kosten','API cost'),usd(cost) if cost is not None else '–')
+        listed=tr('{i} Eingabe · {c} Cache · {o} Ausgabe','{i} input · {c} cached · {o} output').format(
+            i=per(cloud['prompt']),o=per(cloud['completion']),c=per(cloud['cache'] if cloud['cache'] is not None else cloud['prompt']))
+        use+=row(tr('Listenpreis pro Million Tokens','List price per million tokens'),listed,True)
     if model and not r['cloud']:
         rates=model.get('rates')
         if rates and all(r.get(k) not in (None,'') for k in ('tokens_input','tokens_output','tokens_cached')):
             price=sum(int(r[field])*rates[k] for field,k in [('tokens_input','prompt'),('tokens_cached','cache'),('tokens_output','completion')])
             url='https://openrouter.ai/'+rates['id']
-            estimate=dec(round(price,4))+' USD'
-            info+=row(tr('OpenRouter (theoretisch, Tarife wie in Classic)','OpenRouter (hypothetical, Classic rates)'),f'{estimate} · <a href="{url}">{rates["id"]}</a>',True)
+            use+=row(tr('Bei OpenRouter hätte das gekostet','The same run on OpenRouter would cost'),f'{usd(price)} · <a href="{url}">{rates["id"]}</a>',True)
         if model.get('watts'):   # no figure for systems whose power draw was not measured (Olares)
           wh=model['watts']*r['sec']/3600
-          info+=row(tr('Strom (Schätzung)','Electricity (estimate)'),f'{round(wh)} Wh · {dec(round(wh*.0373,1))} ct ({model["watts"]} W × {duration(r)}, {dec(0.373)} €/kWh)',True)
-    kv=''.join(f'<div><span>{label}</span><b>{value}</b></div>' for label,value in stats)
+          use+=row(tr('Strom (Schätzung)','Electricity (estimate)'),f'{round(wh)} Wh · {dec(round(wh*.0373,1))} ct ({model["watts"]} W × {duration(r)}, {dec(0.373)} €/kWh)',True)
+    stats=[(tr('Coding-Zeit','Coding time'),duration(r),''),(tr('Tempo','Speed'),speed,' class="dt"'),
+           (*third,''),(tr('Tokens inkl. Cache','Tokens incl. cache'),short(r['tokens']),'')]
+    kv=''.join(f'<div{css}><span>{label}</span><b>{value}</b></div>' for label,value,css in stats)
     text=''.join(f'<p class="note">{line}</p>' for line in notes)
+    info=''.join(f'<h4>{head}</h4><dl>{rows}</dl>' for head,rows in [(tr('Modell','Model'),about),(tr('Testlauf','Test run'),test),(tr('Verbrauch','Usage'),use)] if rows)
     extra=[cloud['vendor'],cloud['or_id'],'cloud openrouter','open weights' if cloud['hf'] else 'closed'] if cloud else []
     search=' '.join([key,r['name'],r['runtime'],harness(r),model.get('repo',''),model.get('arch',''),*extra,*notes]).lower()
-    return f'''<div class="run" id="run-{key}" data-h="{r['h']}" data-ok="{int(r['ok'])}" data-sec="{r['sec']}" data-tok="{r['tokens']}" data-price="{price}" data-tps="{tps}" data-s="{esc(search)}"{" hidden" if hidden else ""}>
+    return f'''<div class="run" id="run-{key}" data-h="{r['h']}" data-ok="{int(r['ok'])}" data-or="{int(bool(r['open']))}" data-score="{score['elo'] if score else ''}" data-sec="{r['sec']}" data-tok="{r['tokens']}" data-price="{price}" data-tps="{tps}" data-s="{esc(search)}"{" hidden" if hidden else ""}>
 {shot}<div class="body"><p class="tags">{tags}</p><h3>{esc(r['name'])}</h3>
 <p class="sub">{sub}</p><div class="kv">{kv}</div>{text}
-<details class="more"><summary>Details</summary><dl>{info}</dl>{embed}</details></div></div>'''
+<details class="more"><summary>Details</summary>{info}{embed}</details></div></div>'''
 
 
 def gallery(lang, runs):
     de=lang=='de'
+    ranks=ranking()
     # .gw keeps the last word and the pixel giraffe together on narrow screens
     title='GiraffeBench <span class="gw">2.0</span>'
     intro=('Welches LLM programmiert die überzeugendste Giraffe in Three.js? (Jetzt mit Kalb am Wasserloch!)' if de else
@@ -363,8 +413,25 @@ def gallery(lang, runs):
     controls=controls.replace('Giraffe works','Scene starts').replace("Doesn't work","Doesn't start")
     controls=controls.replace('Giraffe läuft','Szene startet').replace('Läuft nicht','Startet nicht')
     controls=controls.replace('id="g"', 'id="g" data-edition="2"')
-    for key in ('fo','ft'):
-        controls=controls.replace(f'id="{key}"', f'id="{key}" hidden disabled')
+    # The ranking only exists for 2.0 cards, so the option is added here.
+    best=('Beste zuerst (Rangliste)' if de else 'Best first (ranking)')
+    anchor='<option value="p:1">'
+    if anchor not in controls:
+        raise ValueError('Sort options changed in 1.0')
+    controls=controls.replace(anchor,f'<option value="score:-1">{best}</option>'+anchor,1)
+    controls=controls.replace('id="ft"','id="ft" hidden disabled')
+    # 1.0 uses this select for "listed on OpenRouter"; here it filters by open weights (data-or on every run).
+    options=('Offen und Closed','nur Open Weights','nur Closed') if de else ('Open and closed','Open weights only','Closed only')
+    controls,found=re.subn(r'<select id="fo".*?</select>','<select id="fo" aria-label="'+('Gewichte' if de else 'Weights')+'">'+
+        ''.join(f'<option value="{value}">{label}</option>' for value,label in zip(('','1','0'),options))+'</select>',controls)
+    if found!=1:
+        raise ValueError('Filter markup changed in 1.0')
+    # One click: open models that start and fit the reader's memory, best first. Same sizes as the hardware filter.
+    sizes=sorted({memory(MODELS[r['stem']]) for r in runs if r['ok'] and not r['cloud'] and MODELS.get(r['stem'],{}).get('files')})
+    steps=[int(size) for size in re.findall(r'<option value="(\d+)">',re.search(r'<select id="fhw".*?</select>',controls).group(0)) if int(size)>=sizes[0]]
+    buttons=''.join(f'<button type="button" data-hw="{size}" aria-pressed="false">{size} GB</button>' for size in steps)
+    page+=f'''<div class="wrap"><div class="quick" role="group" aria-labelledby="quickt"><span id="quickt">{'Beste freie Modelle für' if de else 'Best open models for'}</span>{buttons}<button type="button" data-hw="cloud" aria-pressed="false">Cloud</button>
+<p id="quickn" hidden>{f'Gemeint ist der Grafikspeicher, beim Mac der gemeinsame Speicher. MoE-Modelle dürfen größer sein: Ein Teil passt in den Arbeitsspeicher, dann laufen sie langsamer. Unter {sizes[0]} GB startete bisher keine Szene.' if de else f'This means graphics memory, or unified memory on a Mac. MoE models may be larger: part of them can sit in main memory, which makes them slower. So far no scene started below {sizes[0]} GB.'}</p></div></div>'''
     page+=controls
     groups={}
     for r in runs:
@@ -377,9 +444,10 @@ def gallery(lang, runs):
             page+='<div class="tabs" role="group" aria-label="Harness">'
             for i,r in enumerate(group):
                 dot='ok' if r['ok'] else ''
-                page+=f'<button type="button" data-i="{i}" aria-pressed="{str(i==0).lower()}"><i class="dot {dot}"></i>{HARNESSES[r["h"]]}</button>'
+                state='' if r['ok'] else (' aria-label="{0}, startet nicht" title="Startet nicht"' if de else ' aria-label="{0}, does not start" title="Does not start"').format(HARNESSES[r['h']])
+                page+=f'<button type="button" data-i="{i}" aria-pressed="{str(i==0).lower()}"{state}><i class="dot {dot}"></i>{HARNESSES[r["h"]]}</button>'
             page+='</div>'
-        page+=''.join(panel(r,de,i>0) for i,r in enumerate(group))+'</article>\n'
+        page+=''.join(panel(r,de,i>0,ranks) for i,r in enumerate(group))+'</article>\n'
     page+=classic[classic.index('</div><p class="empty" id="none"'):classic.index('</main>')+7]
     dialogs=classic[classic.index('<dialog id="em"'):classic.index('<script src="compare.js')]
     page=page.replace('loading="lazy"', 'fetchpriority="high"', 1)
@@ -394,7 +462,8 @@ def external_hosts(folder):
     for path in (OUT/'g'/folder).rglob('*'):
         if path.suffix.lower() in {'.html','.css','.js','.mjs'}:
             hosts.update(pattern.findall(path.read_text(errors='replace')))
-    return sorted(hosts - {'www.w3.org','giraffebench.net'})
+    # Loopback addresses come from the model's own test scripts, never from the scene.
+    return sorted(h for h in hosts - {'www.w3.org','giraffebench.net'} if not re.match(r'(localhost|127\.|\[::1\])', h))
 
 
 def write_embeds(runs):
@@ -420,7 +489,17 @@ def write_embeds(runs):
         (directory/'embed-local.js').write_text('window.embedCatalog='+ (directory/'embed.json').read_text().strip()+';\n')
 
 
-def duel_page(lang, live):
+def thumbnails(runs):
+    # Small stills for the ranking table: 99 full pictures would be about 10 MB.
+    small=OUT/'bilder/klein'
+    small.mkdir(exist_ok=True)
+    for r in runs:
+        source,target=OUT/'bilder'/f"{r['folder']}.jpg",small/f"{r['folder']}.jpg"
+        if r['ok'] and source.is_file() and not target.exists():
+            subprocess.run(['sips','-Z','240','-s','formatOptions','70',source,'--out',target],check=True,stdout=subprocess.DEVNULL)
+
+
+def duel_page(lang, live, runs):
     de = lang=='de'
     home, duel, _, anchor=PAGES[lang]
     tr = lambda a,b: a if de else b
@@ -449,6 +528,36 @@ def duel_page(lang, live):
     body=re.sub(r'(<p class="duq"[^>]+>).*?</p>',r'\g<1>'+question+'</p>',body)
     body=body.replace("x.stem?MAIN+'#m-'+encodeURIComponent(x.stem):QUANT",
                       "x.folder?MAIN+'#run-'+encodeURIComponent(x.folder):MAIN+'#m-'+encodeURIComponent(x.stem)")
+    # Ranking table of 2.0: a still, coding time and cost next to every run.
+    def swap(old, new):
+        nonlocal body
+        if body.count(old)!=1:
+            raise ValueError(f'Ranking markup changed in 1.0: {old[:60]}')
+        body=body.replace(old,new)
+    time,cost,local=tr('Zeit','Time'),tr('Kosten','Cost'),tr('lokal','local')
+    facts={r['folder']:[duration(r),money(r['cost'],de) if r['cloud'] and r.get('cost') is not None else local if not r['cloud'] else '–',
+                        round(r['cost'],5) if r['cloud'] and r.get('cost') else None] for r in runs if r['ok']}
+    first={}
+    for r in runs:
+        if r['ok']:
+            first.setdefault(r['stem'],r['folder'])
+    swap('var BY=',f'var FACTS={json.dumps(facts,ensure_ascii=False)},FIRST={json.dumps(first)};\nvar BY=')
+    head=re.search(r'<table id="durt"><thead><tr>(.*?)</tr>',body).group(1)
+    swap(head,head+f'<th class="rx">{time}</th><th class="rx">{cost}</th>')
+    swap("return '<tr'+(x.prov?' class=\"prov\"':'')+'><td>'+rk+'</td><td><a href=",
+         "var fo=x.folder||FIRST[x.stem],fx=M?null:FACTS[x.folder];\n  return '<tr'+(x.prov?' class=\"prov\"':'')+'><td>'+rk+'</td><td><div class=\"rm\">'+(fo?'<img src=\"bilder/klein/'+encodeURIComponent(fo)+'.jpg\" alt=\"\" loading=\"lazy\" width=\"96\" height=\"54\">':'')+'<div><a href=")
+    swap("T.prov+'</span>':'')+'</td>","T.prov+'</span>':'')+(fx?'<small class=\"rs\">'+esc(fx[0]+' · '+fx[1])+'</small>':'')+'</div></div></td>")
+    swap("num(x.n)+'</td></tr>'","num(x.n)+'</td>'+(M?'':'<td class=\"rx\">'+esc(fx?fx[0]:'–')+'</td><td class=\"rx\">'+esc(fx?fx[1]:'–')+'</td>')+'</tr>'")
+    swap('<div class="cw" id="durw"','''<figure class="value" id="value" hidden><h3>'''+tr('Was kostet eine gute Giraffe?','What does a good giraffe cost?')+'</h3><p>'+tr(
+        'Jeder Punkt ist ein Cloud-Lauf. Auf der orangen Linie liegen die Läufe, zu denen es keinen gibt, der zugleich billiger und besser ist. Lokale und kostenlose Läufe fehlen hier. <a href="de.html#hw=24&amp;ok=1&amp;or=1&amp;s=score%3A-1">Freie Modelle für den eigenen Rechner</a>',
+        'Every dot is a cloud run. The orange line connects the runs that no other run beats on both cost and points. Local and free runs are not shown. <a href="index.html#hw=24&amp;ok=1&amp;or=1&amp;s=score%3A-1">Open models for your own computer</a>')+
+        '</p><div class="vplot"><div class="tip" hidden></div></div></figure><script src="ranking-chart.js"></script>\n<div class="cw" id="durw"')
+    label=re.search(r'<button type="button" id="dubm"[^>]*>.*?</button></div>',body).group(0)
+    swap(label,label+f'<button type="button" id="duop" class="duop" aria-pressed="false">{tr("Nur Open Weights","Open weights only")}</button>')
+    # The filter hides rows; ranks stay those of the whole table.
+    swap("$('dubr').onclick=","var ROWS=null;function openOnly(){var on=$('duop').getAttribute('aria-pressed')==='true';$('durt').classList.toggle('openonly',on);valueChart(ROWS&&ROWS.filter(function(x){return !on||x.open}),FACTS,MAIN)}\n$('duop').onclick=function(){this.setAttribute('aria-pressed',this.getAttribute('aria-pressed')!=='true');openOnly()};\n$('dubr').onclick=")
+    swap("return '<tr'+(x.prov?' class=\"prov\"':'')+'>","return '<tr class=\"'+(x.prov?'prov ':'')+(x.open?'':'shut')+'\">")
+    swap("$('durw').hidden=!d.rows.length;","ROWS=M?null:d.rows;openOnly();$('durt').classList.toggle('bymodel',M);$('durw').hidden=!d.rows.length;")
     if 'giraffen-duell.ct3003' in body or 'localhost:8787' in body:
         raise ValueError('Classic endpoint in v2')
     return start+body+'</main>'
@@ -500,6 +609,7 @@ def main():
     parser.add_argument('--worker-source',type=Path,help='private directory of the Classic duel Worker')
     parser.add_argument('--review-sheet',action='store_true')
     parser.add_argument('--live-duel',action='store_true')
+    parser.add_argument('--ranking',action='store_true',help='refresh tools/v2-ranking.json from the live ranking first')
     args=parser.parse_args()
     if (args.review_sheet or args.worker_out) and not args.batch:
         parser.error('Provide --batch with a separate Waterhole runner directory')
@@ -525,6 +635,9 @@ def main():
             parser.error(f'Incomplete import. Supply the cumulative --batch. Missing runs: {sorted(removed)}')
     if args.worker_out:
         worker(args.worker_out,runs,args.batch,args.worker_source)
+    if args.ranking:
+        fetch_ranking()
+    thumbnails(runs)
     write_embeds(runs)
     for lang,(home,duel,method,anchor) in PAGES.items():
         de=lang=='de'
@@ -535,16 +648,45 @@ def main():
              'Die Mutter geht zum Wasser, trinkt und geht weiter. Ihr Kalb stolpert und fängt sich wieder. Achte beim Abspielen auf die Hufe, die Wellen am Maul und die Tropfen beim Anheben des Kopfes.',
              'The mother approaches the water, drinks and walks away. Her calf stumbles and recovers. Watch the hooves, the ripples at the muzzle and the drops as the mother raises her head.'),
             ('Zwei Werkzeuge, ein Modell', 'Two tools, one model',
-             'pi und OpenCode sind die Werkzeuge, mit denen das Modell programmiert. Wechsle im Vorschaubild zwischen beiden Läufen. Das grüne Signal bedeutet nur, dass die Szene startet.',
-             'pi and OpenCode are the tools the model uses to write code. Switch between runs in the preview. A green dot means the scene starts. It says nothing about animation quality.'),
+             'pi und OpenCode sind die Werkzeuge, mit denen das Modell programmiert. Wechsle im Vorschaubild zwischen beiden Läufen. Ein grüner Punkt heißt nur, dass die Szene startet, ein rotes Kreuz, dass keine brauchbare Szene entstand.',
+             'pi and OpenCode are the tools the model uses to write code. Switch between runs in the preview. A green dot only means the scene starts, a red cross that no usable scene came out.'),
             ('Die Rangliste', 'The ranking',
              'Nur die Stimmen aus den 2.0-Duellen zählen für diese Rangliste. Die Ergebnisse der laufenden Giraffe aus 1.0 bleiben getrennt.',
              'Only votes from 2.0 duels count towards this ranking. The 1.0 walking giraffe results stay separate.')
         ]
+        measured = [
+            ('Coding-Zeit', 'Coding time',
+             'Die Uhr läuft vom Absenden des Prompts bis zum Ende des Laufs. Wartezeiten beim Anbieter und die eigenen Tests des Modells zählen mit.',
+             'The clock runs from sending the prompt to the end of the run. Waiting for the provider and the model’s own tests are included.'),
+            ('Tempo', 'Speed',
+             'Ausgabe-Tokens inklusive Reasoning, geteilt durch die gesamte Coding-Zeit. Der Wert liegt deshalb unter dem reinen Generierungstempo eines Modells.',
+             'Output tokens including reasoning, divided by the whole coding time. The figure is therefore lower than a model’s pure generation speed.'),
+            ('Tokens', 'Tokens',
+             'Bei jeder Anfrage schickt das Werkzeug den bisherigen Verlauf erneut mit. Das meiste davon kommt aus dem Cache, deshalb sind die Summen so hoch. Neue Tokens sind alle ohne Cache.',
+             'With every request the tool sends the whole history again. Most of it comes from the cache, which is why the totals are so high. New tokens are those without the cache.'),
+            ('Kosten', 'Cost',
+             'Bei Cloud-Modellen steht der Betrag, den OpenRouter für den Lauf abgerechnet hat. Bei lokalen Modellen nennen die Details, wo möglich, was derselbe Lauf bei OpenRouter gekostet hätte.',
+             'For cloud models this is the amount OpenRouter billed for the run. For local models the details show, where possible, what the same run would have cost on OpenRouter.'),
+            ('Cloud und lokal', 'Cloud and local',
+             'Cloud-Modelle laufen über OpenRouter, der Anbieter steht in den Details. Lokale Modelle laufen auf eigener Hardware. Der Speicherbedarf ist geschätzt: Größe der Modelldateien plus zehn Prozent, mindestens 1,5 GB.',
+             'Cloud models run via OpenRouter; the details name the provider. Local models run on our own hardware. Memory is an estimate: size of the model files plus ten percent, at least 1.5 GB.'),
+            ('Thinking', 'Thinking',
+             'Bei Cloud-Modellen schicken wir keine Einstellung mit. Es gilt die Voreinstellung des Modells.',
+             'We send no setting for cloud models, so the model’s default applies.'),
+            ('Erscheinungsdatum', 'Release date',
+             'Bei Cloud-Modellen zählt der Tag, an dem das Modell bei OpenRouter erschien.',
+             'For cloud models this is the day the model was added to OpenRouter.'),
+            ('Punkte und Platz', 'Points and rank',
+             'Im Duell stehen zwei Szenen nebeneinander, die Namen erscheinen erst nach der Stimme. Aus allen Stimmen zugleich berechnen wir die Punkte (Bradley-Terry-Modell). Unter 50 Duellen gilt ein Platz als vorläufig, dann steht dort ein Bereich. Die Karten in der Galerie zeigen den Stand vom {d}, die Rangliste ist immer aktuell.',
+             'A duel shows two scenes side by side and reveals the names only after the vote. We calculate the points from all votes at once (Bradley–Terry model). With fewer than 50 duels a rank is provisional and shown as a range. The gallery cards show the ranking as of {d}; the ranking page is always current.')
+        ]
+        stand=long_date(ranking()['date'],de)
+        measures=''.join(f'<div><h3>{item[not de]}</h3><p>{item[2+int(not de)].replace("{d}",stand)}</p></div>' for item in measured)
+        measures=f'<section class="measured"><h2>{"So messen wir" if de else "How we measure"}</h2><div>{measures}</div></section>'
         explanation=''.join(f'<h3>{item[not de]}</h3><p>{item[2+int(not de)]}</p>' for item in guide)
         info=f'''<main class="wrap"><section class="intro"><div><h2>{'Methodik' if de else 'Methodology'}</h2><p>{intro}</p></div></section>
-<div class="opening"><section>{explanation}<a href="{home}">{'Zur Galerie' if de else 'Explore the gallery'}</a></section>{prompt(de)}</div></main>'''
-        for index, content in enumerate([gallery(lang,runs),duel_page(lang,args.live_duel),info]):
+<div class="opening"><section>{explanation}<a href="{home}">{'Zur Galerie' if de else 'Explore the gallery'}</a></section>{prompt(de)}</div>{measures}</main>'''
+        for index, content in enumerate([gallery(lang,runs),duel_page(lang,args.live_duel,runs),info]):
             name=PAGES[lang][index]
             (OUT/name).write_text(shell(lang,index,content))
         for filename,target in [(CLASSIC[lang],home),(method,method),(duel,duel),('quant-vergleich.html' if de else 'quants.html',home)]:

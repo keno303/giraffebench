@@ -411,7 +411,7 @@ header.wrap{padding-block:0}
 #g .note{font-size:12px;color:var(--muted)}
 #g .more{padding:12px 0 6px}
 #g .more summary{color:var(--fg);min-height:30px}
-.pick{position:absolute;bottom:14px;right:18px;background:none;color:var(--muted);border:0;font:inherit;font-size:13px;cursor:pointer;font-weight:550;padding:6px 0;display:flex;align-items:center;gap:7px;z-index:1}
+.pick{position:absolute;bottom:18px;right:18px;background:none;color:var(--muted);border:0;font:inherit;font-size:13px;cursor:pointer;font-weight:550;padding:6px 0;display:flex;align-items:center;gap:7px;z-index:1}
 .pick:before{content:"";width:14px;height:14px;border:1.5px solid currentColor;border-radius:4px}
 .pick[aria-pressed=true]:before{background:var(--orange);box-shadow:inset 0 0 0 3px var(--card)}
 .pick:hover,.pick[aria-pressed=true]{color:var(--accent)}
@@ -602,3 +602,9 @@ body:not(.comparing) #g.parallel .card:not(:has(>.run:not([hidden])~.run:not([hi
 /* 1.0 is frozen: a notice above the header of every 1.0 page */
 .v1note{margin:0;padding:.7rem 16px;text-align:center;background:var(--chip);border-bottom:1px solid var(--line);color:var(--fg);font-size:.95rem;line-height:1.4}
 .v1note a{color:var(--accent);font-weight:600;white-space:nowrap;margin-left:.35rem}
+
+/* a run that does not start: a cross, so the state does not depend on telling red from green */
+.dot:not(.ok){position:relative;width:9px;height:9px;background:none}
+.dot:not(.ok)::before,.dot:not(.ok)::after{content:"";position:absolute;left:4px;top:-1px;width:2px;height:11px;border-radius:1px;background:#ff7b7b}
+.dot:not(.ok)::before{transform:rotate(45deg)}.dot:not(.ok)::after{transform:rotate(-45deg)}
+#g .tabs button[aria-pressed=true] .dot:not(.ok)::before,#g .tabs button[aria-pressed=true] .dot:not(.ok)::after{background:#c62828}

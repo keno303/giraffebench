@@ -46,6 +46,8 @@ Nach Prüfung des separaten Endpunkts `https://giraffen-duell-v2.ct3003.workers.
 python3 tools/build_v2.py --batch "$BATCH" --live-duel
 ```
 
+Mit `--ranking` holt der Build vorher den aktuellen Stand der Rangliste nach `tools/v2-ranking.json`. Daraus stammen Platz und Punkte auf den Karten sowie die Sortierung „Beste zuerst“. Die Galerie selbst fragt den Worker nicht ab. Bei jedem Upload mitgeben, sonst bleibt der alte Stand stehen. Die kleinen Vorschaubilder der Rangliste (`v2/bilder/klein`) erzeugt der Build mit `sips`, wenn sie fehlen.
+
 Auch bei Folge-Builds `--live-duel` setzen, solange die Abstimmung geöffnet bleiben soll. Bei Ergänzungen den vollständigen Batch mit derselben Schlüsseldatei in ein neues Worker-Verzeichnis exportieren und die aktualisierte `src/runs.json` in den 2.0-Worker übernehmen. Die bestehende 1.0-Datenbank bleibt unberührt.
 
 ## Galerie und Einbettungen

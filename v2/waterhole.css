@@ -11,7 +11,8 @@ main.wrap {padding-top:12px}
 #g .sub{margin-bottom:12px}
 #g .more{padding-top:6px}
 #g .more .embp{margin:4px 0 10px}
-.bar .mf:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}
+.bar .mf:not([hidden]){grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:740px){.bar .mf:not([hidden]){grid-template-columns:1fr 1fr}}
 @media(min-width:1051px){
  #g:not(.parallel):has(>.card:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
 }
@@ -23,3 +24,65 @@ main.wrap {padding-top:12px}
 .intro .task #prompt{margin-top:0;font-size:15px}
 .intro>div>a,.durank>a{display:inline-block;margin-top:12px;font-weight:600;color:var(--accent)}
 .durank>p{max-width:68ch}
+
+/* cards: rank first, harness version only where the tabs are hidden */
+#g .tag.rk{color:var(--fg);background:color-mix(in srgb,var(--orange) 20%,var(--card));text-decoration:none}
+#g .tag.rk:hover{text-decoration:underline;text-underline-offset:2px}
+#g .tag.hv{display:none}
+body:not(.comparing) #g.parallel .tag.hv{display:inline-block}
+#g .more h4{margin:14px 0 2px;font-size:13px}
+#g .more summary+h4{margin-top:4px}
+#g .more dl{margin:0}
+@media(min-width:741px){#g .more .small-only{display:none}}
+@media(max-width:740px){
+ body:not(.comparing) #g:not(.parallel) .kv{grid-template-columns:repeat(3,auto);justify-content:space-between}
+ body:not(.comparing) #g:not(.parallel) .kv .dt{display:none}
+ body:not(.comparing) #g:not(.parallel) .sub{margin-bottom:8px}
+}
+/* ranking: still, time and cost */
+.durank .rm{display:flex;align-items:center;gap:12px}
+.durank .rm img{flex:none;width:96px;height:54px;object-fit:cover;border-radius:6px;background:var(--chip)}
+.durank td{vertical-align:middle}
+.durank .rx{white-space:nowrap;font-variant-numeric:tabular-nums}
+.durank .bymodel th.rx,.durank .rs{display:none}
+@media(max-width:740px){
+ .durank .rx{display:none}
+ .durank .rs{display:block;margin-top:2px;font-size:12px;color:var(--muted)}
+ .durank .rm img{width:64px;height:36px}
+ .durank .rm{gap:8px}
+ .durank .ptag{display:none}   /* the range in the first column already says provisional */
+ .durank th,.durank td{padding-inline:4px}
+}
+.measured{margin-top:48px}
+.measured>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:24px clamp(24px,4vw,56px);margin-top:20px}
+.measured h3{margin:0;font-size:17px}
+.measured p{margin:4px 0 0;max-width:65ch;color:var(--muted)}
+/* ranking: cost against points */
+.value{margin:28px 0 24px}
+.value h3{margin:0;font-size:18px}
+.value>p{margin:4px 0 16px;max-width:68ch;color:var(--muted)}
+.vplot{position:relative;padding:0}
+.vplot svg{display:block;overflow:visible}
+.vgrid{stroke:var(--line);stroke-width:1}
+.vax{fill:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.vname{paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round;fill:var(--fg);font-size:13px;font-weight:600}
+.vfront{fill:none;stroke:var(--orange);stroke-width:2;stroke-linejoin:round}
+.vdot{fill:var(--muted);fill-opacity:.55;stroke:var(--bg);stroke-width:1.5}
+.vdot.best{fill:var(--orange);fill-opacity:1;stroke-width:2}
+.vdot.on{fill:var(--fg);fill-opacity:1}
+.vplot a,.vplot a *{outline:none;-webkit-tap-highlight-color:transparent}
+.vplot a:focus-visible .vdot{stroke:var(--fg);stroke-width:3}
+.vplot .tip{white-space:normal;width:max-content;max-width:min(100%,20rem);font-weight:400;line-height:1.35}
+.vplot .tip b{display:block}
+/* quick choice above the gallery and the open-weights switch of the ranking */
+.quick{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:20px 0 12px;font-size:14px}
+.quick>span{margin-right:4px;font-weight:600}
+.quick button,.duop{font:inherit;font-weight:600;min-height:36px;padding:6px 14px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--fg);cursor:pointer}
+.quick button:hover,.duop:hover{border-color:var(--muted)}
+.quick button[aria-pressed=true],.duop[aria-pressed=true]{background:var(--fg);border-color:var(--fg);color:var(--bg)}
+.quick button:focus-visible,.duop:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+.quick p{flex-basis:100%;margin:4px 0 0;max-width:80ch;font-size:13px;color:var(--muted)}
+.duop{margin-left:10px;font-size:13.5px;vertical-align:middle}
+.durank .openonly .shut{display:none}
+.value>p a{color:var(--accent);font-weight:600}
+@media(max-width:740px){.quick{gap:6px;margin:14px 0 10px}.quick>span{flex-basis:100%}.quick button{padding:6px 11px}.durank .duby{vertical-align:middle}.duop{margin:0;padding:6px 10px}}

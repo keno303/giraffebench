@@ -24,6 +24,13 @@ g.addEventListener('toggle',function(e){var d=e.target;if(!d.classList||!d.class
 function num(v){return v===''||v===undefined?null:parseFloat(v)}
 function val(c,k){if(CARDKEYS[k])return k==='date'?c.dataset.date:num(c.dataset[k]);return num(c._runs[c._cur].dataset[k])}
 var dall=$('dall');
+// quick choice (2.0): the best open models that fit the reader's memory; a second click clears it
+var quick=[].slice.call(document.querySelectorAll('.quick button'));
+function quickOn(b){return fhw.value===b.dataset.hw&&fo.value==='1'&&s.value==='score:-1'}
+quick.forEach(function(b){b.addEventListener('click',function(){
+  if(quickOn(b)){$('reset').click();b.focus();return}
+  q.value='';[fok,fh,fa,ft].forEach(function(f){f.value=''});fok.value='1';fo.value='1';fhw.value=b.dataset.hw;s.value='score:-1';
+  cards.forEach(function(c){c._pick=undefined});run();setTimeout(dalign,0)})});
 function run(){
   $('reset').hidden=![q,fok,fhw,fh,fa,fo,ft].some(el=>el.value)&&s.value==='date:-1';
   const extra=[fh,fa,fo,ft,fok,fhw].filter(el=>el.value).length+(s.value!=='date:-1');
@@ -35,7 +42,7 @@ function run(){
     var m=cardHit?c._runs.map(function(r,i){var x=r.dataset;return (!fok.value||x.ok===fok.value)&&(!fh.value||x.h===fh.value)&&(!fo.value||x.or===fo.value)&&(!ft.value||x.sent===ft.value)&&words.every(function(w){return x.s.indexOf(w)>-1})?i:-1}).filter(function(i){return i>-1}):[];
     c.hidden=!m.length;if(!m.length)return;
     c._btn.forEach((b,i)=>b.disabled=!m.includes(i));
-    var pick=m.indexOf(c._pick)>-1?c._pick:m.slice().sort(function(a,b){var A=c._runs[a].dataset,B=c._runs[b].dataset;return (B.score-A.score)||(B.ok-A.ok)||(a-b)})[0];
+    var pick=m.indexOf(c._pick)>-1?c._pick:m.slice().sort(function(a,b){var A=c._runs[a].dataset,B=c._runs[b].dataset;return (key==='score'?(num(B.score)||0)-(num(A.score)||0):0)||(B.ok-A.ok)||(a-b)})[0];
     show(c,pick);cs++;rs+=m.length;m.forEach(function(i){if(c._runs[i].dataset.ok==='1')ok++});
   });
   cards.slice().sort(function(a,b){var x=val(a,key),y=val(b,key);
@@ -46,6 +53,8 @@ function run(){
   n.textContent=[cs,rs,ok].map(function(v,i){return v+' '+COUNT[i][v===1?0:1]}).join(', ');none.hidden=cs>0;
   if(!cs)$('reset').hidden=true;
   dall.hidden=!cs;
+  quick.forEach(function(b){b.setAttribute('aria-pressed',quickOn(b))});
+  if($('quickn'))$('quickn').hidden=!quick.some(function(b){return b.dataset.hw!=='cloud'&&quickOn(b)});
   parallel.hidden=rs===cs;
   const paired=!parallel.hidden && parallel.getAttribute('aria-pressed')==='true';
   if(paired!==g.classList.contains('parallel')){
