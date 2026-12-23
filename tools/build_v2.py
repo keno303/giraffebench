@@ -246,6 +246,16 @@ def money(x, de):
     return v.replace('.',',')+' $' if de else '$'+v
 
 
+def rank_tag(score, day, de):
+    place=score['rank'] if not score['prov'] or score['best']==score['worst'] else f"{score['best']}–{score['worst']}"
+    day=long_date(day,de)
+    hint=f"Community-Rangliste, Stand {day}: {score['n']} Duelle" if de else f"Community ranking as of {day}: {score['n']} duels"
+    if score['prov']:
+        hint+=', deshalb vorläufig' if de else ', so still provisional'
+    _,page,_,anchor=PAGES['de' if de else 'en']
+    return f'<a class="tag rk" href="{page}#{anchor}" title="{hint}">{"Platz" if de else "Rank"} {place} · {score["elo"]} {"Punkte" if de else "points"}</a>'
+
+
 def memory(model):
     size=sum(part['size'] for part in model.get('files', []))/1e9
     return math.ceil(round(size+max(1.5,size*.1),3)) if size else ''
@@ -291,14 +301,7 @@ def panel(r, de, hidden, ranks):
         shot='<div class="noshot">'+tr('Keine lauffähige Szene','No working scene')+'</div>'
         embed=''
     score=ranks['rows'].get(key) if r['ok'] else None
-    tags=''
-    if score:
-        place=score['rank'] if not score['prov'] or score['best']==score['worst'] else f"{score['best']}–{score['worst']}"
-        hint=tr(f"Community-Rangliste, Stand {day(ranks['date'])}: {score['n']} Duelle",f"Community ranking as of {day(ranks['date'])}: {score['n']} duels")
-        if score['prov']:
-            hint+=tr(', deshalb vorläufig',', so still provisional')
-        page,anchor=PAGES['de' if de else 'en'][1],PAGES['de' if de else 'en'][3]
-        tags+=f'<a class="tag rk" href="{page}#{anchor}" title="{hint}">{tr("Platz","Rank")} {place} · {score["elo"]} {tr("Punkte","points")}</a>'
+    tags=rank_tag(score,ranks['date'],de) if score else ''
     tags+='<span class="tag ow">Open Weights</span>' if r['open'] else '<span class="tag cw">Closed</span>' if cloud else ''
     tags+='<span class="tag cl">Cloud</span>' if r['cloud'] else '<span class="tag lo">'+tr('lokal getestet','tested locally')+'</span>'
     tags+=f'<span class="tag hv">{esc(harness(r))}</span>'   # only shown where the harness tabs are not

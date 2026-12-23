@@ -1,0 +1,41 @@
+# Once a day: put the current community ranking on the 2.0 cards (see tools/refresh_ranking.py).
+name: Daily ranking
+on:
+  schedule:
+    - cron: '17 3 * * *'   # 4:17 in winter, 5:17 in summer (Germany)
+  workflow_dispatch:
+permissions:
+  contents: write   # commit the new ranks
+  pages: write      # commits made here do not start a Pages build on their own
+concurrency: ranking
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/refresh_ranking.py
+      - run: python3 tools/check_site.py
+      - name: Commit, build and compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          files="tools/v2-ranking.json v2/index.html v2/de.html v2/methodology.html v2/methodik.html"
+          git add $files
+          if git diff --cached --quiet; then echo "No change"; exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "Daily ranking on the cards"
+          git push -q
+          # Pages has served empty files after a build before, so compare and build again if needed.
+          for try in 1 2 3; do
+            gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" > /dev/null
+            for wait in $(seq 1 12); do
+              sleep 15
+              ok=1
+              for f in $files; do
+                curl -sf "https://giraffebench.net/$f?v=$GITHUB_RUN_ID-$try-$wait" | cmp -s - "$f" || ok=0
+              done
+              [ $ok = 1 ] && { echo "Live"; exit 0; }
+            done
+          done
+          echo "The live pages do not match the commit"; exit 1
