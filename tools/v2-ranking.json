@@ -1,9 +1,9 @@
 {
  "date": "2026-12-24",
- "votes": 5515,
+ "votes": 5577,
  "rows": {
   "anthropic--claude-opus-5.6-oc": {
-   "elo": 2404,
+   "elo": 2409,
    "n": 69,
    "rank": 1,
    "prov": false,
@@ -11,15 +11,15 @@
    "worst": 1
   },
   "anthropic--claude-opus-5.6-pi": {
-   "elo": 2304,
-   "n": 72,
+   "elo": 2312,
+   "n": 74,
    "rank": 2,
    "prov": false,
    "best": 2,
    "worst": 2
   },
   "anthropic--claude-sonnet-5.6-oc": {
-   "elo": 2245,
+   "elo": 2249,
    "n": 71,
    "rank": 3,
    "prov": false,
@@ -27,39 +27,39 @@
    "worst": 3
   },
   "openai--gpt-6.3-astra-pi": {
-   "elo": 2230,
-   "n": 135,
+   "elo": 2234,
+   "n": 137,
    "rank": 4,
    "prov": false,
    "best": 4,
    "worst": 4
   },
   "anthropic--claude-sonnet-5.6-pi": {
-   "elo": 2197,
-   "n": 75,
+   "elo": 2202,
+   "n": 77,
    "rank": 5,
    "prov": false,
    "best": 5,
    "worst": 5
   },
   "openai--gpt-6.3-astra-oc": {
-   "elo": 2182,
-   "n": 135,
+   "elo": 2187,
+   "n": 138,
    "rank": 6,
    "prov": false,
    "best": 6,
    "worst": 6
   },
   "anthropic--claude-fable-5.2-oc": {
-   "elo": 2064,
-   "n": 143,
+   "elo": 2069,
+   "n": 146,
    "rank": 7,
    "prov": false,
    "best": 7,
    "worst": 7
   },
   "openai--gpt-6.2-sol-oc": {
-   "elo": 1987,
+   "elo": 1991,
    "n": 139,
    "rank": 8,
    "prov": false,
@@ -67,23 +67,23 @@
    "worst": 8
   },
   "minimax--minimax-m4-pi": {
-   "elo": 1960,
-   "n": 138,
+   "elo": 1968,
+   "n": 140,
    "rank": 9,
    "prov": false,
    "best": 9,
    "worst": 9
   },
   "openai--gpt-6.2-sol-pi": {
-   "elo": 1892,
-   "n": 134,
+   "elo": 1893,
+   "n": 136,
    "rank": 10,
    "prov": false,
    "best": 10,
    "worst": 10
   },
   "anthropic--claude-fable-5.2-pi": {
-   "elo": 1740,
+   "elo": 1742,
    "n": 150,
    "rank": 11,
    "prov": false,
@@ -91,7 +91,7 @@
    "worst": 11
   },
   "minimax--minimax-m4-oc": {
-   "elo": 1731,
+   "elo": 1733,
    "n": 126,
    "rank": 12,
    "prov": false,
@@ -100,14 +100,14 @@
   },
   "anthropic--claude-opus-5.5-oc": {
    "elo": 1706,
-   "n": 163,
+   "n": 166,
    "rank": 13,
    "prov": false,
    "best": 13,
    "worst": 13
   },
   "deepseek--deepseek-v4.1-flash-1214-pi": {
-   "elo": 1695,
+   "elo": 1697,
    "n": 110,
    "rank": 14,
    "prov": false,
@@ -115,47 +115,47 @@
    "worst": 14
   },
   "deepseek--deepseek-v4.1-flash-1214-oc": {
-   "elo": 1664,
-   "n": 138,
+   "elo": 1667,
+   "n": 140,
    "rank": 15,
    "prov": false,
    "best": 15,
    "worst": 15
   },
   "anthropic--claude-opus-5.5-pi": {
-   "elo": 1643,
-   "n": 148,
+   "elo": 1648,
+   "n": 150,
    "rank": 16,
    "prov": false,
    "best": 16,
    "worst": 16
   },
   "google--gemini-4-neon-pi": {
-   "elo": 1641,
-   "n": 132,
+   "elo": 1644,
+   "n": 135,
    "rank": 17,
    "prov": false,
    "best": 17,
    "worst": 17
   },
   "anthropic--claude-sonnet-5.5-pi": {
-   "elo": 1585,
-   "n": 129,
+   "elo": 1587,
+   "n": 131,
    "rank": 18,
    "prov": false,
    "best": 18,
    "worst": 18
   },
   "google--gemini-helium-oc": {
-   "elo": 1575,
-   "n": 85,
+   "elo": 1576,
+   "n": 86,
    "rank": 19,
    "prov": false,
    "best": 19,
    "worst": 19
   },
   "google--gemini-4-carbon-pi": {
-   "elo": 1565,
+   "elo": 1566,
    "n": 135,
    "rank": 20,
    "prov": false,
@@ -163,7 +163,7 @@
    "worst": 20
   },
   "anthropic--claude-sonnet-5.5-oc": {
-   "elo": 1461,
+   "elo": 1462,
    "n": 121,
    "rank": 21,
    "prov": false,
@@ -171,48 +171,48 @@
    "worst": 21
   },
   "meta--muse-ember-1.1-pi": {
-   "elo": 1450,
-   "n": 111,
+   "elo": 1448,
+   "n": 114,
    "rank": 22,
    "prov": false,
    "best": 22,
    "worst": 22
   },
   "google--gemini-4-neon-oc": {
-   "elo": 1439,
+   "elo": 1440,
    "n": 159,
    "rank": 23,
    "prov": false,
    "best": 23,
    "worst": 23
   },
-  "deepseek--deepseek-v4.1-flash-1017-oc": {
-   "elo": 1392,
-   "n": 133,
+  "google--gemini-4-hydrogen-pi": {
+   "elo": 1393,
+   "n": 126,
    "rank": 24,
    "prov": false,
    "best": 24,
    "worst": 24
   },
-  "google--gemini-4-hydrogen-pi": {
-   "elo": 1392,
-   "n": 126,
+  "deepseek--deepseek-v4.1-flash-1017-oc": {
+   "elo": 1393,
+   "n": 134,
    "rank": 25,
    "prov": false,
    "best": 25,
    "worst": 25
   },
-  "z-ai--glm-5.4-oc": {
+  "google--gemini-4-hydrogen-oc": {
    "elo": 1390,
-   "n": 108,
+   "n": 128,
    "rank": 26,
    "prov": false,
    "best": 26,
    "worst": 26
   },
-  "google--gemini-4-hydrogen-oc": {
-   "elo": 1389,
-   "n": 126,
+  "z-ai--glm-5.4-oc": {
+   "elo": 1390,
+   "n": 108,
    "rank": 27,
    "prov": false,
    "best": 27,
@@ -220,15 +220,15 @@
   },
   "google--gemini-helium-pi": {
    "elo": 1355,
-   "n": 74,
+   "n": 75,
    "rank": 28,
    "prov": false,
    "best": 28,
    "worst": 28
   },
   "deepseek--deepseek-v4.1-flash-1017-pi": {
-   "elo": 1337,
-   "n": 148,
+   "elo": 1342,
+   "n": 152,
    "rank": 29,
    "prov": false,
    "best": 29,
@@ -259,24 +259,24 @@
    "worst": 32
   },
   "mistralai--mistral-5-flash-oc": {
-   "elo": 1263,
-   "n": 103,
+   "elo": 1257,
+   "n": 105,
    "rank": 33,
    "prov": false,
    "best": 33,
    "worst": 33
   },
   "thinkingmachines--inkling-2-small-pi": {
-   "elo": 1258,
-   "n": 117,
+   "elo": 1254,
+   "n": 118,
    "rank": 34,
    "prov": false,
    "best": 34,
    "worst": 34
   },
   "moonshotai--kimi-k3.1-pro-pi": {
-   "elo": 1220,
-   "n": 165,
+   "elo": 1227,
+   "n": 167,
    "rank": 35,
    "prov": false,
    "best": 35,
@@ -291,8 +291,8 @@
    "worst": 36
   },
   "mistralai--mistral-5-flash-pi": {
-   "elo": 1179,
-   "n": 86,
+   "elo": 1180,
+   "n": 87,
    "rank": 37,
    "prov": false,
    "best": 37,
@@ -300,70 +300,70 @@
   },
   "stepfun--step-5-pi": {
    "elo": 1152,
-   "n": 145,
+   "n": 146,
    "rank": 38,
    "prov": false,
    "best": 38,
    "worst": 38
   },
   "mistralai--mistral-5-nano-oc": {
-   "elo": 1150,
-   "n": 79,
+   "elo": 1149,
+   "n": 80,
    "rank": 39,
    "prov": false,
    "best": 39,
    "worst": 39
   },
   "meta--muse-wonder-pi": {
-   "elo": 1057,
-   "n": 149,
+   "elo": 1059,
+   "n": 150,
    "rank": 40,
    "prov": false,
    "best": 40,
    "worst": 40
   },
-  "tencent--hy4-pi": {
-   "elo": 1053,
-   "n": 103,
+  "tencent--hy4-flash-oc": {
+   "elo": 1056,
+   "n": 109,
    "rank": 41,
    "prov": false,
    "best": 41,
    "worst": 41
   },
-  "tencent--hy4-flash-oc": {
+  "tencent--hy4-pi": {
    "elo": 1053,
-   "n": 108,
+   "n": 104,
    "rank": 42,
    "prov": false,
    "best": 42,
    "worst": 42
   },
   "muse-glimmer-1.5-30b-pi": {
-   "elo": 1052,
-   "n": 70,
+   "elo": 1051,
+   "n": 71,
    "rank": 43,
    "prov": false,
    "best": 43,
    "worst": 43
   },
   "qwen4-llamacpp-4090-pi": {
-   "elo": 1022,
-   "n": 155,
+   "elo": 1023,
+   "n": 158,
    "rank": 44,
    "prov": false,
    "best": 44,
    "worst": 44
   },
   "mistralai--mistral-5-nano-pi": {
-   "elo": 1006,
-   "n": 100,
+   "elo": 1009,
+   "n": 102,
    "rank": 45,
    "prov": false,
    "best": 45,
    "worst": 45
   },
   "moonshotai--kimi-k3.1-pro-oc": {
-   "elo": 999,
+   "elo": 998,
    "n": 113,
    "rank": 46,
    "prov": false,
@@ -388,7 +388,7 @@
   },
   "qwen--qwen4-35b-a3b-oc": {
    "elo": 988,
-   "n": 79,
+   "n": 80,
    "rank": 49,
    "prov": false,
    "best": 49,
@@ -396,15 +396,15 @@
   },
   "deepseek--deepseek-v4.1-flash-pi": {
    "elo": 966,
-   "n": 102,
+   "n": 104,
    "rank": 50,
    "prov": false,
    "best": 50,
    "worst": 50
   },
   "anthropic--claude-haiku-5.5-pi": {
-   "elo": 958,
-   "n": 127,
+   "elo": 954,
+   "n": 129,
    "rank": 51,
    "prov": false,
    "best": 51,
@@ -418,32 +418,32 @@
    "best": 52,
    "worst": 52
   },
-  "qwen--qwen4-max-oc": {
-   "elo": 953,
-   "n": 153,
+  "qwen--qwen3.8-max-0902-oc": {
+   "elo": 949,
+   "n": 85,
    "rank": 53,
    "prov": false,
    "best": 53,
    "worst": 53
   },
-  "qwen--qwen3.8-max-0902-oc": {
-   "elo": 949,
-   "n": 85,
+  "qwen--qwen4-max-oc": {
+   "elo": 946,
+   "n": 155,
    "rank": 54,
    "prov": false,
    "best": 54,
    "worst": 54
   },
   "amazon--ergo-1.0-pi": {
-   "elo": 941,
-   "n": 134,
+   "elo": 945,
+   "n": 135,
    "rank": 55,
    "prov": false,
    "best": 55,
    "worst": 55
   },
   "x-ai--grok-4.7-oc": {
-   "elo": 926,
+   "elo": 925,
    "n": 156,
    "rank": 56,
    "prov": false,
@@ -451,7 +451,7 @@
    "worst": 56
   },
   "esatapedico--Qwen3.8-27B-NVFP4-MTP-GGUF-MTP-LOW-pi": {
-   "elo": 921,
+   "elo": 922,
    "n": 70,
    "rank": 57,
    "prov": false,
@@ -460,39 +460,39 @@
   },
   "inkling-mini-llamacpp-4090-pi": {
    "elo": 886,
-   "n": 141,
+   "n": 142,
    "rank": 58,
    "prov": false,
    "best": 58,
    "worst": 58
   },
   "muse-glimmer-1.5-30b-vision-oc": {
-   "elo": 878,
-   "n": 71,
+   "elo": 882,
+   "n": 73,
    "rank": 59,
    "prov": false,
    "best": 59,
    "worst": 59
   },
-  "x-ai--grok-4.7-pi": {
-   "elo": 859,
-   "n": 153,
+  "amazon--ergo-1.0-oc": {
+   "elo": 848,
+   "n": 164,
    "rank": 60,
    "prov": false,
    "best": 60,
    "worst": 60
   },
-  "amazon--ergo-1.0-oc": {
-   "elo": 847,
-   "n": 162,
+  "x-ai--grok-4.7-pi": {
+   "elo": 848,
+   "n": 157,
    "rank": 61,
    "prov": false,
    "best": 61,
    "worst": 61
   },
   "thinkingmachines--inkling-2-small-oc": {
-   "elo": 844,
-   "n": 100,
+   "elo": 841,
+   "n": 103,
    "rank": 62,
    "prov": false,
    "best": 62,
@@ -500,15 +500,15 @@
   },
   "unsloth--Qwen4-35B-A3B-GGUF-UD-IQ4_XS-pi": {
    "elo": 837,
-   "n": 84,
+   "n": 85,
    "rank": 63,
    "prov": false,
    "best": 63,
    "worst": 63
   },
   "hy4-flash-sq-96-pi": {
-   "elo": 811,
-   "n": 66,
+   "elo": 818,
+   "n": 69,
    "rank": 64,
    "prov": false,
    "best": 64,
@@ -516,7 +516,7 @@
   },
   "deepseek--deepseek-v4.1-flash-oc": {
    "elo": 801,
-   "n": 124,
+   "n": 125,
    "rank": 65,
    "prov": false,
    "best": 65,
@@ -531,7 +531,7 @@
    "worst": 66
   },
   "muse-glimmer-1.5-30b-vision-pi": {
-   "elo": 792,
+   "elo": 791,
    "n": 81,
    "rank": 67,
    "prov": false,
@@ -539,24 +539,24 @@
    "worst": 67
   },
   "xiaomi--mimo-v2.6-pro-oc": {
-   "elo": 755,
-   "n": 131,
+   "elo": 748,
+   "n": 133,
    "rank": 68,
    "prov": false,
    "best": 68,
    "worst": 68
   },
   "meta--muse-spark-1.3-pi": {
-   "elo": 734,
-   "n": 105,
+   "elo": 742,
+   "n": 107,
    "rank": 69,
    "prov": false,
    "best": 69,
    "worst": 69
   },
   "meta--muse-glimmer-1.5-oc": {
-   "elo": 726,
-   "n": 70,
+   "elo": 727,
+   "n": 72,
    "rank": 70,
    "prov": false,
    "best": 70,
@@ -571,31 +571,31 @@
    "worst": 71
   },
   "inkling-2-mini-gsq-rco-iq3_s-oc": {
-   "elo": 679,
-   "n": 64,
+   "elo": 677,
+   "n": 67,
    "rank": 72,
    "prov": false,
    "best": 72,
    "worst": 72
   },
   "anthropic--claude-haiku-5.5-oc": {
-   "elo": 678,
-   "n": 136,
+   "elo": 677,
+   "n": 139,
    "rank": 73,
    "prov": false,
    "best": 73,
    "worst": 73
   },
   "qwen--qwen4-35b-a3b-pi": {
-   "elo": 678,
-   "n": 81,
+   "elo": 674,
+   "n": 82,
    "rank": 74,
    "prov": false,
    "best": 74,
    "worst": 74
   },
   "hy4-flash-sq-64-pi": {
-   "elo": 674,
+   "elo": 672,
    "n": 93,
    "rank": 75,
    "prov": false,
@@ -603,16 +603,16 @@
    "worst": 75
   },
   "inkling-2-mini-sq-20-pi": {
-   "elo": 672,
-   "n": 83,
+   "elo": 668,
+   "n": 84,
    "rank": 76,
    "prov": false,
    "best": 76,
    "worst": 76
   },
   "inkling-mini-llamacpp-4090-oc": {
-   "elo": 661,
-   "n": 157,
+   "elo": 665,
+   "n": 160,
    "rank": 77,
    "prov": false,
    "best": 77,
@@ -628,7 +628,7 @@
   },
   "qwen--qwen3.8-max-0902-pi": {
    "elo": 561,
-   "n": 108,
+   "n": 109,
    "rank": 79,
    "prov": false,
    "best": 79,
@@ -643,8 +643,8 @@
    "worst": 80
   },
   "prime-intellect--intellect-4-oc": {
-   "elo": 542,
-   "n": 77,
+   "elo": 541,
+   "n": 78,
    "rank": 81,
    "prov": false,
    "best": 81,
@@ -659,87 +659,87 @@
    "worst": 82
   },
   "openai--gpt-6-luna-oc": {
-   "elo": 517,
-   "n": 116,
+   "elo": 520,
+   "n": 118,
    "rank": 83,
    "prov": false,
    "best": 83,
    "worst": 83
   },
   "inkling-2-mini-sq-20-oc": {
-   "elo": 499,
-   "n": 87,
+   "elo": 498,
+   "n": 88,
    "rank": 84,
    "prov": false,
    "best": 84,
    "worst": 84
   },
-  "hy4-flash-sq-64-oc": {
-   "elo": 492,
-   "n": 84,
+  "qwen4-llamacpp-4090-oc": {
+   "elo": 490,
+   "n": 174,
    "rank": 85,
    "prov": false,
    "best": 85,
    "worst": 85
   },
-  "qwen4-llamacpp-4090-oc": {
-   "elo": 492,
-   "n": 173,
+  "hy4-flash-sq-64-oc": {
+   "elo": 489,
+   "n": 85,
    "rank": 86,
    "prov": false,
    "best": 86,
    "worst": 86
   },
   "bienenelfe-llamacpp-4090-pi": {
-   "elo": 438,
-   "n": 191,
+   "elo": 437,
+   "n": 192,
    "rank": 87,
    "prov": false,
    "best": 87,
    "worst": 87
   },
   "openai--gpt-6-luna-pi": {
-   "elo": 369,
-   "n": 113,
+   "elo": 366,
+   "n": 114,
    "rank": 88,
    "prov": false,
    "best": 88,
    "worst": 88
   },
-  "deepseek--deepseek-v4-pro-pi": {
-   "elo": 315,
-   "n": 110,
+  "qwen3.8-flash-next-swift-iq3_s-oc": {
+   "elo": 309,
+   "n": 71,
    "rank": 89,
    "prov": false,
    "best": 89,
    "worst": 89
   },
-  "qwen3.8-flash-next-swift-iq3_s-oc": {
-   "elo": 313,
-   "n": 70,
+  "deepseek--deepseek-v4-pro-pi": {
+   "elo": 308,
+   "n": 111,
    "rank": 90,
    "prov": false,
    "best": 90,
    "worst": 90
   },
   "qwen3.8-flash-next-iq3_s-pi": {
-   "elo": 201,
-   "n": 67,
+   "elo": 198,
+   "n": 68,
    "rank": 91,
    "prov": false,
    "best": 91,
    "worst": 91
   },
   "deepseek--deepseek-v4-pro-oc": {
-   "elo": 199,
-   "n": 106,
+   "elo": 196,
+   "n": 109,
    "rank": 92,
    "prov": false,
    "best": 92,
    "worst": 92
   },
   "qwen3.8-flash-next-swift-iq3_s-pi": {
-   "elo": 177,
+   "elo": 174,
    "n": 74,
    "rank": 93,
    "prov": false,
@@ -747,7 +747,7 @@
    "worst": 93
   },
   "unsloth--Qwen3.8-27B-GGUF-UD-Q4_K_XL-oc": {
-   "elo": 112,
+   "elo": 109,
    "n": 74,
    "rank": 94,
    "prov": false,
@@ -755,39 +755,39 @@
    "worst": 94
   },
   "recursive--flint-v1.1_free-oc": {
-   "elo": 86,
-   "n": 65,
+   "elo": 81,
+   "n": 67,
    "rank": 95,
    "prov": false,
    "best": 95,
    "worst": 95
   },
   "meta--muse-glimmer-1.5-pi": {
-   "elo": -33,
-   "n": 78,
+   "elo": -36,
+   "n": 79,
    "rank": 96,
    "prov": false,
    "best": 96,
    "worst": 96
   },
   "gemma4-26b-pi": {
-   "elo": -65,
-   "n": 83,
+   "elo": -69,
+   "n": 85,
    "rank": 97,
    "prov": false,
    "best": 97,
    "worst": 97
   },
   "cyankiwi--gemma-4-12B-it-AWQ-INT4-pi": {
-   "elo": -266,
-   "n": 94,
+   "elo": -270,
+   "n": 95,
    "rank": 98,
    "prov": false,
    "best": 98,
    "worst": 98
   },
   "qwen3.8-flash-next-iq3_s-oc": {
-   "elo": -389,
+   "elo": -393,
    "n": 67,
    "rank": 99,
    "prov": false,

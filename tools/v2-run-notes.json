@@ -134,5 +134,21 @@
  "recursive--flint-v1.1_free-oc": {
   "de": "Kostenlose Variante bei Recursive, dem Hersteller.",
   "en": "Free variant at Recursive, the maker."
+ },
+ "tencent--hy4.1-flash-pi": {
+  "de": "Tencent erlaubt höchstens 65 536 Ausgabe-Tokens pro Antwort, die meisten anderen Modelle bekamen 128 000.",
+  "en": "Tencent allows at most 65,536 output tokens per response; most other models got 128,000."
+ },
+ "tencent--hy4.1-flash-oc": {
+  "de": "Tencent erlaubt höchstens 65 536 Ausgabe-Tokens pro Antwort, die meisten anderen Modelle bekamen 128 000.",
+  "en": "Tencent allows at most 65,536 output tokens per response; most other models got 128,000."
+ },
+ "subquadratic--subq-savant-1.5-pi": {
+  "de": "Subquadratic erlaubt höchstens 32 768 Ausgabe-Tokens pro Antwort, die meisten anderen Modelle bekamen 128 000. Dreimal lehnte Subquadratic eine Anfrage wegen vieler Screenshots als zu groß ab; pi kürzte den Verlauf und arbeitete weiter.",
+  "en": "Subquadratic allows at most 32,768 output tokens per response; most other models got 128,000. Subquadratic rejected three requests as too large because of many screenshots; pi shortened the history and carried on."
+ },
+ "subquadratic--subq-savant-1.5-oc": {
+  "de": "Subquadratic erlaubt höchstens 32 768 Ausgabe-Tokens pro Antwort, die meisten anderen Modelle bekamen 128 000.",
+  "en": "Subquadratic allows at most 32,768 output tokens per response; most other models got 128,000."
  }
 }
