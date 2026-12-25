@@ -1,0 +1,1075 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Giraffe Waterhole</title>
+<style>
+  html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#0a0a0a; }
+  canvas { display:block; width:100vw; height:100vh; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+"use strict";
+// =========================================================================
+// Self-contained WebGL renderer (no external libraries)
+// =========================================================================
+
+// ---------------------------------- math ----------------------------------
+function mat4Mul(a,b){
+  const r=new Array(16);
+  for(let i=0;i<4;i++){
+    for(let j=0;j<4;j++){
+      let s=0;
+      for(let k=0;k<4;k++) s+=a[i*4+k]*b[k*4+j];
+      r[i*4+j]=s;
+    }
+  }
+  return r;
+}
+function mat4Translate(x,y,z){ return [1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1]; }
+function mat4RotateX(a){
+  const c=Math.cos(a), s=Math.sin(a);
+  return [1,0,0,0, 0,c,-s,0, 0,s,c,0, 0,0,0,1];
+}
+function mat4RotateY(a){
+  const c=Math.cos(a), s=Math.sin(a);
+  return [c,0,s,0, 0,1,0,0, -s,0,c,0, 0,0,0,1];
+}
+function mat4RotateZ(a){
+  const c=Math.cos(a), s=Math.sin(a);
+  return [c,-s,0,0, s,c,0,0, 0,0,1,0, 0,0,0,1];
+}
+function mat4Scale(sx,sy,sz){ return [sx,0,0,0, 0,sy,0,0, 0,0,sz,0, 0,0,0,1]; }
+function mat4Inv(m){
+  const a=m[0],b=m[1],c=m[2],d=m[4],e=m[5],f=m[6],g=m[8],h=m[9],i=m[10];
+  const det = a*(e*i-f*h) - b*(d*i-f*g) + c*(d*h-e*g);
+  const inv = new Array(9);
+  inv[0]=(e*i-f*h)/det; inv[1]=(b*i-c*h)/det; inv[2]=(c*h-b*f)/det;
+  inv[3]=(f*g-e*i)/det; inv[4]=(a*i-c*g)/det; inv[5]=(c*g-a*i)/det;
+  inv[6]=(e*h-d*i)/det; inv[7]=(d*i-a*h)/det; inv[8]=(a*h-d*e)/det;
+  const tx=m[12], ty=m[13], tz=m[14];
+  const r=new Array(16);
+  r[0]=inv[0]; r[1]=inv[1]; r[2]=inv[2]; r[3]=0;
+  r[4]=inv[3]; r[5]=inv[4]; r[6]=inv[5]; r[7]=0;
+  r[8]=inv[6]; r[9]=inv[7]; r[10]=inv[8]; r[11]=0;
+  r[12]=-(inv[0]*tx+inv[1]*ty+inv[2]*tz);
+  r[13]=-(inv[3]*tx+inv[4]*ty+inv[5]*tz);
+  r[14]=-(inv[6]*tx+inv[7]*ty+inv[8]*tz);
+  r[15]=1;
+  return r;
+}
+function mat4ToVec(m){ return [m[12],m[13],m[14]]; }
+function mat4Vec(m,v){
+  return [
+    m[0]*v[0]+m[1]*v[1]+m[2]*v[2]+m[3],
+    m[4]*v[0]+m[5]*v[1]+m[6]*v[2]+m[7],
+    m[8]*v[0]+m[9]*v[1]+m[10]*v[2]+m[11]
+  ];
+}
+function mat4Normal(m){
+  const nx=m[0], ny=m[1], nz=m[2];
+  const a=m[4], b=m[5], c=m[6];
+  const d=m[8], e=m[9], f=m[10];
+  const ux=ny*f-nz*e, uy=nz*d-nx*f, uz=nx*e-ny*d;
+  const len=Math.sqrt(ux*ux+uy*uy+uz*uz)||1;
+  return [ux/len,uy/len,uz/len];
+}
+function mat4RotateToDir(u){
+  // rotation matrix mapping local +Y to u (unit vector), using body forward as reference
+  const f = [1,0,0]; // local forward
+  const right = [0,0,1]; // local lateral
+  const up = u;
+  const r = [
+    up[1]*f[2]-up[2]*f[1],
+    up[2]*f[0]-up[0]*f[2],
+    up[0]*f[1]-up[1]*f[0]
+  ];
+  const rl = Math.sqrt(r[0]*r[0]+r[1]*r[1]+r[2]*r[2]);
+  const rr = [r[0]/rl, r[1]/rl, r[2]/rl];
+  const f2 = [
+    rr[1]*up[2]-rr[2]*up[1],
+    rr[2]*up[0]-rr[0]*up[2],
+    rr[0]*up[1]-rr[1]*up[0]
+  ];
+  const fl = Math.sqrt(f2[0]*f2[0]+f2[1]*f2[1]+f2[2]*f2[2]);
+  const ff = [f2[0]/fl, f2[1]/fl, f2[2]/fl];
+  // columns: right, up, forward
+  return [
+    rr[0], rr[1], rr[2], 0,
+    up[0], up[1], up[2], 0,
+    ff[0], ff[1], ff[2], 0,
+    0, 0, 0, 1
+  ];
+}
+
+// ---------------------------------- WebGL ----------------------------------
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+if(!gl){ document.body.innerHTML = '<p>WebGL unavailable</p>'; }
+
+function compileShader(vert, frag){
+  const vs = gl.createShader(gl.VERTEX_SHADER);
+  gl.vertexShaderSource(vs, vert); gl.compileShader(vs);
+  const fs = gl.createShader(gl.FRAGMENT_SHADER);
+  gl.fragmentShaderSource(fs, frag); gl.compileShader(fs);
+  const p = gl.createProgram();
+  gl.attachShader(p, vs); gl.attachShader(p, fs);
+  gl.linkProgram(p);
+  return p;
+}
+
+// ---------------------------------- textures ----------------------------------
+function makeTexture(canvas2d){
+  const tex = gl.createTexture();
+  gl.bindTexture(tex);
+  gl.texImage2D(gl.TEXTURE_2D, gl.TEXTURE_RGB, canvas2d.width, canvas2d.height, gl.TEXTURE_RGB, gl.TEXTURE_RGB, gl.TEXTURE_RGB, 0);
+  gl.texParametrize(gl.TEXTURE_2D, gl.TEXTURE_RECT, gl.TEXTURE_RECT, gl.TEXTURE_RECT, gl.TEXTURE_RECT);
+  gl.texParametrize(gl.TEXTURE_2D, gl.TEXTURE_TRIS_STRIP, gl.TEXTURE_RECT, gl.TEXTURE_RECT, gl.TEXTURE_RECT, gl.TEXTURE_RECT);
+  gl.texParametrize(gl.TEXTURE_2D, gl.TEXTURE_POLYGON, gl.TEXTURE_RECT, gl.TEXTURE_RECT, gl.TEXTURE_RECT, gl.TEXTURE_RECT);
+  return tex;
+}
+
+function makeGiraffeCoat(size, base, patch, line, seed){
+  const c = document.createElement('canvas'); c.width=c.height=size;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = base; ctx.fillRect(0,0,size,size);
+  let rng = seed;
+  const rand = () => { rng = (rng*9301+49297)%233280; return rng/233280; };
+  for(let i=0;i<220;i++){
+    const x = rand()*size, y = rand()*size;
+    const r = 8 + rand()*26;
+    ctx.fillStyle = patch;
+    ctx.beginPath();
+    ctx.ellipse(x, y, r*1.5, r*0.9, rand()*Math.PI, 0, Math.PI*2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = line; ctx.lineWidth = 3;
+  for(let i=0;i<160;i++){
+    const x = rand()*size, y = rand()*size;
+    ctx.beginPath();
+    ctx.moveTo(x,y);
+    ctx.lineTo(x + (rand()-0.5)*40, y + (rand()-0.5)*40);
+    ctx.stroke();
+  }
+  for(let i=0;i<size*size*0.25;i++){
+    const x = rand()*size, y = rand()*size;
+    ctx.fillStyle = (rand()<0.5) ? '#00000022' : '#ffffff22';
+    ctx.fillRect(x, y, 1, 1);
+  }
+  return c;
+}
+
+function makeGroundTexture(size){
+  const c = document.createElement('canvas'); c.width=c.height=size;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#5a6b3a'; ctx.fillRect(0,0,size,size);
+  for(let i=0;i<size*size*0.6;i++){
+    const x = Math.random()*size, y = Math.random()*size;
+    const r = 2+Math.random()*6;
+    ctx.fillStyle = ['#4a5a2e','#6b7a45','#3d4d28','#7a8a55','#8a7a4a'][Math.floor(Math.random()*5)];
+    ctx.beginPath(); ctx.ellipse(x,y,r,r*0.6,Math.random()*Math.PI,0,Math.PI*2); ctx.fill();
+  }
+  for(let i=0;i<40;i++){
+    const x = Math.random()*size, y = Math.random()*size;
+    ctx.fillStyle = '#6b5a3a';
+    ctx.beginPath(); ctx.ellipse(x,y,10+Math.random()*20,8+Math.random()*14,Math.random()*Math.PI,0,Math.PI*2); ctx.fill();
+  }
+  return c;
+}
+
+// ---------------------------------- meshes ----------------------------------
+function makeSphere(radius, segs){
+  const pos=[], norm=[], uv=[], idx=[];
+  for(let i=0;i<=segs;i++){
+    const v = i/segs * Math.PI;
+    const sv = Math.sin(v), cv = Math.cos(v);
+    for(let j=0;j<=segs*2;j++){
+      const u = j/(segs*2) * Math.PI*2;
+      const su = Math.sin(u), cu = Math.cos(u);
+      pos.push(radius*sv*cu, radius*cv, radius*sv*su);
+      norm.push(sv*cu, cv, sv*su);
+      uv.push(j/(segs*2), i/segs);
+    }
+  }
+  for(let i=0;i<segs;i++){
+    for(let j=0;j<segs*2;j++){
+      const a = i*(segs*2+1)+j, b = i*(segs*2+1)+j+1, c = (i+1)*(segs*2+1)+j, d = (i+1)*(segs*2+1)+j+1;
+      idx.push(a,b,c, b,d,c);
+    }
+  }
+  return {pos:new Float32Array(pos), norm:new Float32Array(norm), uv:new Float32Array(uv), idx:new Uint32Array(idx), count:pos.length};
+}
+
+function makeEllipsoid(rx, ry, rz, segs){
+  const pos=[], norm=[], uv=[], idx=[];
+  for(let i=0;i<=segs;i++){
+    const v = i/segs * Math.PI;
+    const sv = Math.sin(v), cv = Math.cos(v);
+    for(let j=0;j<=segs*2;j++){
+      const u = j/(segs*2)*Math.PI*2;
+      const su = Math.sin(u), cu = Math.cos(u);
+      pos.push(rx*sv*cu, ry*cv, rz*sv*su);
+      const nx = (sv*cu)/rx, ny = cv/ry, nz = (sv*su)/rz;
+      const nl = Math.sqrt(nx*nx+ny*ny+nz*nz);
+      norm.push(nx/nl, ny/nl, nz/nl);
+      uv.push(j/(segs*2), i/segs);
+    }
+  }
+  for(let i=0;i<segs;i++){
+    for(let j=0;j<segs*2;j++){
+      const a = i*(segs*2+1)+j, b = i*(segs*2+1)+j+1, c = (i+1)*(segs*2+1)+j, d = (i+1)*(segs*2+1)+j+1;
+      idx.push(a,b,c, b,d,c);
+    }
+  }
+  return {pos:new Float32Array(pos), norm:new Float32Array(norm), uv:new Float32Array(uv), idx:new Uint32Array(idx), count:pos.length};
+}
+
+function makeCylinder(rTop, rBottom, h, segs, capTop, capBottom){
+  const pos=[], norm=[], uv=[], idx=[];
+  const seg = segs;
+  for(let i=0;i<=seg;i++){
+    const t = i/seg;
+    const r = rBottom + (rTop-rBottom)*t;
+    const y = -h/2 + t*h;
+    for(let j=0;j<=seg;j++){
+      const u = j/seg * Math.PI*2;
+      const su = Math.sin(u), cu = Math.cos(u);
+      pos.push(r*cu, y, r*su);
+      const slope = (rTop-rBottom)/h;
+      const nx = cu, ny = -slope, nz = su;
+      const nl = Math.sqrt(nx*nx+ny*ny+nz*nz);
+      norm.push(nx/nl, ny/nl, nz/nl);
+      uv.push(j/seg, t);
+    }
+  }
+  for(let i=0;i<seg;i++){
+    for(let j=0;j<seg;j++){
+      const a = i*(seg+1)+j, b = i*(seg+1)+j+1, c = (i+1)*(seg+1)+j, d = (i+1)*(seg+1)+j+1;
+      idx.push(a,b,c, b,d,c);
+    }
+  }
+  if(capTop){
+    const base = pos.length/3;
+    pos.push(0, h/2, 0); norm.push(0,1,0); uv.push(0.5,0.5);
+    for(let j=0;j<=seg;j++){
+      const u = j/seg*Math.PI*2;
+      const r = rTop;
+      pos.push(r*Math.cos(u), h/2, r*Math.sin(u));
+      norm.push(0,1,0);
+      uv.push(j/seg, 0.5);
+    }
+    for(let j=0;j<seg;j++){
+      idx.push(base, base+1+j, base+1+(j+1)%(seg+1));
+    }
+  }
+  if(capBottom){
+    const base = pos.length/3;
+    pos.push(0, -h/2, 0); norm.push(0,-1,0); uv.push(0.5,0.5);
+    for(let j=0;j<=seg;j++){
+      const u = j/seg*Math.PI*2;
+      const r = rBottom;
+      pos.push(r*Math.cos(u), -h/2, r*Math.sin(u));
+      norm.push(0,-1,0);
+      uv.push(j/seg, 0.5);
+    }
+    for(let j=0;j<seg;j++){
+      idx.push(base, base+1+(j+1)%(seg+1), base+1+j);
+    }
+  }
+  return {pos:new Float32Array(pos), norm:new Float32Array(norm), uv:new Float32Array(uv), idx:new Uint32Array(idx), count:pos.length};
+}
+
+// ---------------------------------- shaders ----------------------------------
+const litShader = compileShader(
+  `
+  attribute vec3 aPos;
+  attribute vec3 aNormal;
+  attribute vec2 aUV;
+  uniform mat4 uModel;
+  uniform mat4 uView;
+  uniform mat4 uProj;
+  uniform vec3 uCameraPos;
+  varying vec3 vPos;
+  varying vec3 vNormal;
+  varying vec2 vUV;
+  varying float vDist;
+  void main(){
+    vec4 p = uModel * vec4(aPos, 1.0);
+    vPos = p.xyz;
+    vNormal = (uModel * vec4(aNormal, 0.0)).xyz;
+    vUV = aUV;
+    vDist = length(vPos - uCameraPos);
+    gl_Position = uProj * uView * p;
+  }
+  `,
+  `
+  precision mediump float;
+  uniform vec3 uLightDir;
+  uniform vec3 uLightColor;
+  uniform vec3 uAmbient;
+  uniform sampler2D uTex;
+  varying vec3 vPos;
+  varying vec3 vNormal;
+  varying vec2 vUV;
+  varying float vDist;
+  void main(){
+    vec3 n = normalize(vNormal);
+    vec3 base = texture2D(uTex, vUV).rgb;
+    float ndl = max(dot(n, uLightDir), 0.0);
+    vec3 col = base * (uAmbient + uLightColor * ndl);
+    vec3 spec = uLightColor * pow(ndl, 40.0) * 0.25;
+    col += spec;
+    float fog = 1.0 - exp(-vDist * 0.045);
+    col = mix(col, vec3(0.72,0.78,0.85), fog);
+    gl_FragColor = vec4(col, 1.0);
+  }
+  `
+);
+
+const waterShader = compileShader(
+  `
+  attribute vec3 aPos;
+  attribute vec2 aUV;
+  uniform mat4 uModel;
+  uniform mat4 uView;
+  uniform mat4 uProj;
+  uniform vec3 uCameraPos;
+  varying vec3 vPos;
+  varying vec2 vUV;
+  varying float vDist;
+  void main(){
+    vec4 p = uModel * vec4(aPos, 1.0);
+    vPos = p.xyz;
+    vUV = aUV;
+    vDist = length(vPos - uCameraPos);
+    gl_Position = uProj * uView * p;
+  }
+  `,
+  `
+  precision mediump float;
+  uniform float uTime;
+  uniform vec3 uLightDir;
+  uniform vec3 uSkyColor;
+  uniform vec3 uDeepColor;
+  uniform float uRippleCount;
+  uniform vec4 uRipples[8];
+  varying vec3 vPos;
+  varying vec2 vUV;
+  varying float vDist;
+  void main(){
+    vec3 n = vec3(0.0, 1.0, 0.0);
+    float amp = 0.05;
+    float w1 = sin(vPos.x * 4.0 + uTime * 2.2) * 0.5 + sin(vPos.z * 5.5 - uTime * 3.0) * 0.5;
+    float w2 = sin((vPos.x + vPos.z) * 2.5 + uTime * 1.4);
+    vec3 nx = (cos(vPos.x*4.0 + uTime*2.2)*4.0*0.5 + cos((vPos.x+vPos.z)*2.5 + uTime*1.4)*2.5*0.5) * amp;
+    vec3 nz = (cos(vPos.z*5.5 - uTime*3.0)*5.5*0.5 + cos((vPos.x+vPos.z)*2.5 + uTime*1.4)*2.5*0.5) * amp;
+    n = normalize(vec3(-nx, 1.0, -nz));
+    for(int i = 0; i < 8; i++){
+      if(float(i) >= uRippleCount) break;
+      float rx = uRipples[i].x;
+      float rz = uRipples[i].y;
+      float rt = uRipples[i].z;
+      float ra = uRipples[i].w;
+      float r = length(vec2(vPos.x - rx, vPos.z - rz));
+      float age = uTime - rt;
+      if(age > 0.0 && age < 4.0){
+        float ring = sin(r * 6.0 - age * 8.0) * exp(-r * 0.8) * ra * exp(-age * 0.6);
+        n = normalize(n + vec3(ring * (vPos.x - rx) / (r + 0.001), 0.0, ring * (vPos.z - rz) / (r + 0.001)));
+      }
+    }
+    vec3 n2 = normalize(n);
+    float ndl = max(dot(n2, uLightDir), 0.0);
+    vec3 col = mix(uDeepColor, uSkyColor, 0.55 + 0.45 * ndl);
+    col += vec3(1.0, 0.95, 0.85) * pow(ndl, 24.0) * 0.35;
+    float fog = 1.0 - exp(-vDist * 0.045);
+    col = mix(col, vec3(0.72,0.78,0.85), fog);
+    gl_FragColor = vec4(col, 1.0);
+  }
+  `
+);
+
+const skyShader = compileShader(
+  `
+  attribute vec3 aPos;
+  uniform mat4 uModel;
+  uniform mat4 uView;
+  uniform mat4 uProj;
+  uniform vec3 uSunDir;
+  varying vec3 vPos;
+  void main(){
+    vec4 p = uModel * vec4(aPos, 1.0);
+    vPos = p.xyz;
+    gl_Position = uProj * uView * p;
+  }
+  `,
+  `
+  precision mediump float;
+  uniform vec3 uSunDir;
+  varying vec3 vPos;
+  void main(){
+    vec3 dir = normalize(vPos);
+    float t = dir.y;
+    vec3 horizon = vec3(0.78, 0.82, 0.85);
+    vec3 zenith = vec3(0.35, 0.55, 0.85);
+    vec3 col = mix(horizon, zenith, smoothstep(0.0, 0.5, t));
+    float sun = max(dot(dir, uSunDir), 0.0);
+    col += vec3(1.0, 0.85, 0.6) * pow(sun, 40.0) * 0.6;
+    col += vec3(0.9, 0.75, 0.5) * pow(sun, 6.0) * 0.25;
+    gl_FragColor = vec4(col, 1.0);
+  }
+  `
+);
+
+// ---------------------------------- renderer ----------------------------------
+const near = 0.1, far = 200;
+
+function computeCameraMatrix(){
+  const cp = Math.cos(camera.pitch), sp = Math.sin(camera.pitch);
+  const cy = Math.cos(camera.yaw), sy = Math.sin(camera.yaw);
+  const px = camera.target[0] + camera.radius * cp * sy;
+  const py = camera.target[1] + camera.radius * sp;
+  const pz = camera.target[2] + camera.radius * cp * cy;
+  const fx = camera.target[0] - px, fy = camera.target[1] - py, fz = camera.target[2] - pz;
+  const fl = Math.sqrt(fx*fx+fy*fy+fz*fz);
+  const f = [fx/fl, fy/fl, fz/fl];
+  const up = [0,1,0];
+  const r = [
+    up[1]*f[2]-up[2]*f[1],
+    up[2]*f[0]-up[0]*f[2],
+    up[0]*f[1]-up[1]*f[0]
+  ];
+  const rl = Math.sqrt(r[0]*r[0]+r[1]*r[1]+r[2]*r[2]);
+  const rr = [r[0]/rl, r[1]/rl, r[2]/rl];
+  const u = [
+    f[1]*rr[2]-f[2]*rr[1],
+    f[2]*rr[0]-f[0]*rr[2],
+    f[0]*rr[1]-f[1]*rr[0]
+  ];
+  const uL = Math.sqrt(u[0]*u[0]+u[1]*u[1]+u[2]*u[2]);
+  const uu = [u[0]/uL, u[1]/uL, u[2]/uL];
+  const view = [
+    rr[0], rr[1], rr[2], -(rr[0]*px+rr[1]*py+rr[2]*pz),
+    uu[0], uu[1], uu[2], -(uu[0]*px+uu[1]*py+uu[2]*pz),
+    -f[0], -f[1], -f[2],  f[0]*px+f[1]*py+f[2]*pz,
+    0, 0, 0, 1
+  ];
+  const fov = 60 * Math.PI/180;
+  const aspect = canvas.width / canvas.height;
+  const tan = Math.tan(fov/2);
+  const proj = [
+    1/(aspect*tan), 0, 0, 0,
+    0, 1/tan, 0, 0,
+    0, 0, (far+near)/(far-near), (far*near)/(far-near),
+    0, 0, -1, 0
+  ];
+  return { view, proj, px, py, pz };
+}
+
+function drawMesh(mesh, texture, model, program){
+  const camera = computeCameraMatrix();
+  gl.shaderData(program, 'uModel', model);
+  gl.shaderData(program, 'uView', camera.view);
+  gl.shaderData(program, 'uProj', camera.proj);
+  gl.shaderData(program, 'uCameraPos', camera.px, camera.py, camera.pz);
+  gl.shaderData(program, 'uLightDir', 0.4, 0.7, 0.3);
+  gl.shaderData(program, 'uLightColor', 1.0, 0.95, 0.85);
+  gl.shaderData(program, 'uAmbient', 0.35, 0.35, 0.35);
+  gl.shaderData(program, 'uTex', texture);
+  gl.bindBuffer(gl.ARRAY_BUFFER);
+  gl.bindBuffer(gl.ELEMENT_BUFFER);
+  gl.vertexAttribArray(0, 3, gl.FLOAT, false, mesh.pos);
+  gl.vertexAttribArray(1, 3, gl.FLOAT, false, mesh.norm);
+  gl.vertexAttribArray(2, 2, gl.FLOAT, false, mesh.uv);
+  gl.vertexAttribArray(3, 1, gl.UNSIGNED_INT, false, mesh.idx);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.VERTEX_ARRAY);
+  gl.bindBuffer(gl.ELEMENT_BUFFER, gl.INDEX_ARRAY);
+  gl.drawArrays(gl.TRIANGLES, gl.UNSIGNED_INT, mesh.idx.length);
+}
+
+function drawWater(waterMesh, model, program){
+  const camera = computeCameraMatrix();
+  gl.shaderData(program, 'uModel', model);
+  gl.shaderData(program, 'uView', camera.view);
+  gl.shaderData(program, 'uProj', camera.proj);
+  gl.shaderData(program, 'uCameraPos', camera.px, camera.py, camera.pz);
+  gl.shaderData(program, 'uTime', time);
+  gl.shaderData(program, 'uLightDir', 0.4, 0.7, 0.3);
+  gl.shaderData(program, 'uSkyColor', 0.35, 0.55, 0.85);
+  gl.shaderData(program, 'uDeepColor', 0.12, 0.28, 0.22);
+  const ripples = new Array(8);
+  for(let i=0;i<8;i++) ripples[i] = [0,0,-1,0];
+  for(let i=0;i<rippleList.length && i<8;i++){
+    ripples[i] = [rippleList[i].x, rippleList[i].z, rippleList[i].startTime, rippleList[i].amplitude];
+  }
+  gl.shaderData(program, 'uRippleCount', Math.min(rippleList.length, 8));
+  gl.shaderData(program, 'uRipples', ripples);
+  gl.bindBuffer(gl.ARRAY_BUFFER);
+  gl.bindBuffer(gl.ELEMENT_BUFFER);
+  gl.vertexAttribArray(0, 3, gl.FLOAT, false, waterMesh.pos);
+  gl.vertexAttribArray(1, 2, gl.FLOAT, false, waterMesh.uv);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.VERTEX_ARRAY);
+  gl.bindBuffer(gl.ELEMENT_BUFFER, gl.INDEX_ARRAY);
+  gl.drawArrays(gl.TRIANGLES, gl.UNSIGNED_INT, waterMesh.idx.length);
+}
+
+function drawSky(skyMesh, model, program){
+  const camera = computeCameraMatrix();
+  gl.shaderData(program, 'uModel', model);
+  gl.shaderData(program, 'uView', camera.view);
+  gl.shaderData(program, 'uProj', camera.proj);
+  gl.shaderData(program, 'uSunDir', 0.4, 0.7, 0.3);
+  gl.bindBuffer(gl.ARRAY_BUFFER);
+  gl.bindBuffer(gl.ELEMENT_BUFFER);
+  gl.vertexAttribArray(0, 3, gl.FLOAT, false, skyMesh.pos);
+  gl.vertexAttribArray(1, 3, gl.FLOAT, false, skyMesh.norm);
+  gl.vertexAttribArray(2, 2, gl.FLOAT, false, skyMesh.uv);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.VERTEX_ARRAY);
+  gl.bindBuffer(gl.ELEMENT_BUFFER, gl.INDEX_ARRAY);
+  gl.drawArrays(gl.TRIANGLES, gl.UNSIGNED_INT, skyMesh.idx.length);
+}
+
+// ---------------------------------- ground ----------------------------------
+const WATERHOLE = { x: 0, z: 0, radius: 2.6, depth: 0.75, waterHeight: -0.18 };
+const GROUND_SIZE = 40;
+const GROUND_SEG = 96;
+
+function hash(x, z){
+  const n = x*37426991 + z*32472985;
+  const n2 = (n * 2654435761) % 4294967296;
+  return (n2 / 4294967296) * 2 - 1;
+}
+function noise(x, z){
+  const x0 = Math.floor(x), y0 = Math.floor(z);
+  const fx = x - x0, fy = z - y0;
+  const a = hash(x0, y0), b = hash(x0+1, y0), c = hash(x0, y0+1), d = hash(x0+1, y0+1);
+  const u = fx*fx*(3-2*fx), v = fy*fy*(3-2*fy);
+  return a + (b-a)*u + (c-a)*v + (a-b-c+d)*u*v;
+}
+function groundHeight(x, z){
+  const d = Math.sqrt(x*x + z*z);
+  const hole = Math.max(0, 1 - (d / WATERHOLE.radius));
+  const holeDepth = hole * hole * WATERHOLE.depth;
+  const base = noise(x*0.35, z*0.35)*0.55 + noise(x*0.9, z*0.9)*0.25;
+  const flat = Math.max(0, 1 - d / 4.0);
+  const baseFlat = base * (1 - flat*0.7);
+  return baseFlat - holeDepth;
+}
+
+function buildGround(){
+  const seg = GROUND_SEG;
+  const size = GROUND_SIZE;
+  const pos = [], norm = [], uv = [], idx = [];
+  const half = size/2;
+  for(let i=0;i<=seg;i++){
+    for(let j=0;j<=seg;j++){
+      const x = -half + size * i/seg;
+      const z = -half + size * j/seg;
+      const y = groundHeight(x, z);
+      pos.push(x, y, z);
+      uv.push(i/seg, j/seg);
+    }
+  }
+  for(let i=0;i<=seg;i++){
+    for(let j=0;j<=seg;j++){
+      const x = -half + size * i/seg;
+      const z = -half + size * j/seg;
+      const hx = groundHeight(x+0.05, z) - groundHeight(x-0.05, z);
+      const hz = groundHeight(x, z+0.05) - groundHeight(x, z-0.05);
+      const nx = -hx, nz = -hz, ny = 0.1;
+      const nl = Math.sqrt(nx*nx+ny*ny+nz*nz);
+      norm.push(nx/nl, ny/nl, nz/nl);
+    }
+  }
+  for(let i=0;i<seg;i++){
+    for(let j=0;j<seg;j++){
+      const a = i*(seg+1)+j, b = i*(seg+1)+j+1, c = (i+1)*(seg+1)+j, d = (i+1)*(seg+1)+j+1;
+      idx.push(a,b,c, b,d,c);
+    }
+  }
+  return {pos:new Float32Array(pos), norm:new Float32Array(norm), uv:new Float32Array(uv), idx:new Uint32Array(idx), count:pos.length};
+}
+
+function buildWater(){
+  const size = WATERHOLE.radius * 2.6;
+  const pos = [-size/2, 0, -size/2, size/2, 0, -size/2, size/2, 0, size/2, -size/2, 0, size/2];
+  const uv = [0,0, 1,0, 1,1, 0,1];
+  const idx = [0,1,2, 0,2,3];
+  return {pos:new Float32Array(pos), norm:new Float32Array([0,1,0, 0,1,0, 0,1,0, 0,1,0]), uv:new Float32Array(uv), idx:new Uint32Array(idx), count:4};
+}
+
+function buildSky(){
+  const pos=[], norm=[], uv=[], idx=[];
+  const r = 100;
+  const seg = 32;
+  for(let i=0;i<=seg;i++){
+    const v = i/seg * Math.PI;
+    const sv = Math.sin(v), cv = Math.cos(v);
+    for(let j=0;j<=seg*2;j++){
+      const u = j/(seg*2)*Math.PI*2;
+      const su = Math.sin(u), cu = Math.cos(u);
+      pos.push(r*sv*cu, r*cv, r*sv*su);
+      norm.push(sv*cu, cv, sv*su);
+      uv.push(j/(seg*2), i/seg);
+    }
+  }
+  for(let i=0;i<seg;i++){
+    for(let j=0;j<seg*2;j++){
+      const a = i*(seg*2+1)+j, b = i*(seg*2+1)+j+1, c = (i+1)*(seg*2+1)+j, d = (i+1)*(seg*2+1)+j+1;
+      idx.push(a,b,c, b,d,c);
+    }
+  }
+  return {pos:new Float32Array(pos), norm:new Float32Array(norm), uv:new Float32Array(uv), idx:new Uint32Array(idx), count:pos.length};
+}
+
+// ---------------------------------- animal builder ----------------------------------
+function buildGiraffe(scale, coatTexture, calf){
+  const s = scale;
+  const bodyLen = 1.5*s, bodyW = 0.62*s, bodyH = 0.62*s;
+  const neckSegLen = 0.45*s;
+  const headLen = 0.42*s;
+  const legLen = 1.25*s;
+  const hipY = 1.45*s;
+  // nodes
+  const nodes = [];
+  nodes.push({name:'root', parent:-1, local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+  nodes.push({name:'body', parent:0, local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+  nodes.push({name:'neckBase', parent:1, local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0.55*s,0,0,1]});
+  nodes.push({name:'neck1', parent:2, local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0.45*s,0,0,1]});
+  nodes.push({name:'neck2', parent:3, local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0.45*s,0,0,1]});
+  nodes.push({name:'head', parent:4, local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0.45*s,0,0,1]});
+  nodes.push({name:'tail', parent:1, local:[1,0,0,0, 0,1,0,0, 0,0,1,0, -0.75*s,0,0,1]});
+  nodes.push({name:'ossiconeLeft', parent:5, local:[1,0,0,0, 0,1,0,0, 0,0,1,0, -0.08*s,0.12*s,0.05*s,1]});
+  nodes.push({name:'ossiconeRight', parent:5, local:[1,0,0,0, 0,1,0,0, 0,0,1,0, -0.08*s,-0.12*s,0.05*s,1]});
+  nodes.push({name:'earLeft', parent:5, local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0.05*s,0.18*s,0,1]});
+  nodes.push({name:'earRight', parent:5, local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0.05*s,-0.18*s,0,1]});
+  nodes.push({name:'hipFrontLeft', parent:1, local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0.45*s,-0.32*s,0,1]});
+  nodes.push({name:'hipFrontRight', parent:1, local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0.45*s,0.32*s,0,1]});
+  nodes.push({name:'hipBackLeft', parent:1, local:[1,0,0,0, 0,1,0,0, 0,0,1,0, -0.45*s,-0.32*s,0,1]});
+  nodes.push({name:'hipBackRight', parent:1, local:[1,0,0,0, 0,1,0,0, 0,0,1,0, -0.45*s,0.32*s,0,1]});
+  nodes.push({name:'thighFrontLeft', parent:11, local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+  nodes.push({name:'thighFrontRight', parent:12, local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+  nodes.push({name:'thighBackLeft', parent:13, local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+  nodes.push({name:'thighBackRight', parent:14, local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+  nodes.push({name:'kneeFrontLeft', parent:15, local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+  nodes.push({name:'kneeFrontRight', parent:16, local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+  nodes.push({name:'kneeBackLeft', parent:17, local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+  nodes.push({name:'kneeBackRight', parent:18, local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+  nodes.push({name:'hoofFrontLeft', parent:19, local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+  nodes.push({name:'hoofFrontRight', parent:20, local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+  nodes.push({name:'hoofBackLeft', parent:21, local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+  nodes.push({name:'hoofBackRight', parent:22, local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+
+  const meshes = [];
+  meshes.push({node:1, mesh:makeEllipsoid(bodyLen/2, bodyH/2, bodyW/2, 24), local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+  meshes.push({node:2, mesh:makeCylinder(0.16*s, 0.19*s, 0.45*s, 12), local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0.22*s,0,0,1]});
+  meshes.push({node:3, mesh:makeCylinder(0.14*s, 0.16*s, 0.45*s, 12), local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0.22*s,0,0,1]});
+  meshes.push({node:4, mesh:makeCylinder(0.11*s, 0.14*s, 0.45*s, 12), local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0.22*s,0,0,1]});
+  meshes.push({node:5, mesh:makeEllipsoid(headLen/2, 0.14*s, 0.13*s, 16), local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0.2*s,0,0,1]});
+  meshes.push({node:5, mesh:makeCylinder(0.09*s, 0.11*s, 0.18*s, 10), local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0.32*s,0,0,1]});
+  meshes.push({node:7, mesh:makeCylinder(0.03*s, 0.04*s, 0.12*s, 8), local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0.06*s,0,1]});
+  meshes.push({node:8, mesh:makeCylinder(0.03*s, 0.04*s, 0.12*s, 8), local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,-0.06*s,0,1]});
+  meshes.push({node:9, mesh:makeCylinder(0.02*s, 0.05*s, 0.12*s, 8), local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0.06*s,0,1]});
+  meshes.push({node:10, mesh:makeCylinder(0.02*s, 0.05*s, 0.12*s, 8), local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,-0.06*s,0,1]});
+  meshes.push({node:6, mesh:makeCylinder(0.03*s, 0.05*s, 0.55*s, 8), local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+  meshes.push({node:15, mesh:makeCylinder(0.12*s, 0.16*s, 0.62*s, 10), local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+  meshes.push({node:16, mesh:makeCylinder(0.12*s, 0.16*s, 0.62*s, 10), local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+  meshes.push({node:17, mesh:makeCylinder(0.12*s, 0.16*s, 0.62*s, 10), local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+  meshes.push({node:18, mesh:makeCylinder(0.12*s, 0.16*s, 0.62*s, 10), local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+  meshes.push({node:19, mesh:makeCylinder(0.08*s, 0.12*s, 0.62*s, 10), local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+  meshes.push({node:20, mesh:makeCylinder(0.08*s, 0.12*s, 0.62*s, 10), local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+  meshes.push({node:21, mesh:makeCylinder(0.08*s, 0.12*s, 0.62*s, 10), local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+  meshes.push({node:22, mesh:makeCylinder(0.08*s, 0.12*s, 0.62*s, 10), local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+  meshes.push({node:23, mesh:makeCylinder(0.06*s, 0.09*s, 0.12*s, 8), local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+  meshes.push({node:24, mesh:makeCylinder(0.06*s, 0.09*s, 0.12*s, 8), local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+  meshes.push({node:25, mesh:makeCylinder(0.06*s, 0.09*s, 0.12*s, 8), local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+  meshes.push({node:26, mesh:makeCylinder(0.06*s, 0.09*s, 0.12*s, 8), local:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]});
+
+  return { nodes, meshes, scale: s, coatTexture: coatTexture };
+}
+
+// ---------------------------------- animal animation ----------------------------------
+function computeWorldMatrices(animal){
+  const world = new Array(animal.nodes.length);
+  world[0] = animal.rootMatrix;
+  for(let i=1;i<animal.nodes.length;i++){
+    const node = animal.nodes[i];
+    world[i] = mat4Mul(world[node.parent], node.local);
+  }
+  return world;
+}
+
+function drawAnimal(animal, worldMatrices){
+  for(const m of animal.meshes){
+    const world = worldMatrices[m.node];
+    const local = m.local;
+    const model = mat4Mul(world, local);
+    drawMesh(m.mesh, m.texture, model, litShader);
+  }
+}
+
+function computeLegs(animal, t, bodyMatrix, footTargets){
+  // footTargets: [{x,y,z}, {x,y,z}, {x,y,z}, {x,y,z}] world
+  const worldMatrices = computeWorldMatrices(animal);
+  const hipNodes = [11, 12, 13, 14];
+  const thighNodes = [15, 16, 17, 18];
+  const kneeNodes = [19, 20, 21, 22];
+  const hoofNodes = [23, 24, 25, 26];
+  const bodyForward = mat4Normal(worldMatrices[1]); // not needed
+  // body forward in world
+  const bw = worldMatrices[1];
+  const forward = [bw[0], bw[1], bw[2]]; // local +X direction
+  const up = [bw[4], bw[5], bw[6]]; // local +Y direction
+  const lateral = [bw[8], bw[9], bw[10]]; // local +Z direction
+  const L1 = 0.62*animal.scale, L2 = 0.62*animal.scale;
+  for(let i=0;i<4;i++){
+    const hipWorld = mat4ToVec(worldMatrices[hipNodes[i]]);
+    const target = footTargets[i];
+    const dir = [target[0]-hipWorld[0], target[1]-hipWorld[1], target[2]-hipWorld[2]];
+    const d = Math.sqrt(dir[0]*dir[0]+dir[1]*dir[1]+dir[2]*dir[2]);
+    const dClamped = Math.min(d, L1+L2-0.01);
+    const dirN = [dir[0]/d, dir[1]/d, dir[2]/d];
+    const a = (dClamped*dClamped + L1*L1 - L2*L2) / (2*dClamped);
+    const h = Math.sqrt(Math.max(0, L1*L1 - a*a));
+    // perp direction: vertical plane containing dir, perpendicular to dir
+    const n = [
+      dirN[1]*up[2]-dirN[2]*up[1],
+      dirN[2]*up[0]-dirN[0]*up[2],
+      dirN[0]*up[1]-dirN[1]*up[0]
+    ];
+    const nl = Math.sqrt(n[0]*n[0]+n[1]*n[1]+n[2]*n[2]);
+    const nn = [n[0]/nl, n[1]/nl, n[2]/nl];
+    // perp = cross(nn, dirN)
+    const perp = [
+      nn[1]*dirN[2]-nn[2]*dirN[1],
+      nn[2]*dirN[0]-nn[0]*dirN[2],
+      nn[0]*dirN[1]-nn[1]*dirN[0]
+    ];
+    const pl = Math.sqrt(perp[0]*perp[0]+perp[1]*perp[1]+perp[2]*perp[2]);
+    const pp = [perp[0]/pl, perp[1]/pl, perp[2]/pl];
+    // knee bend direction: front legs bend forward, back legs bend backward
+    const isFront = i < 2;
+    const dot = pp[0]*forward[0] + pp[1]*forward[1] + pp[2]*forward[2];
+    const sign = isFront ? (dot > 0 ? 1 : -1) : (dot < 0 ? 1 : -1);
+    const knee = [
+      hipWorld[0] + a*dirN[0] + h*pp[0]*sign,
+      hipWorld[1] + a*dirN[1] + h*pp[1]*sign,
+      hipWorld[2] + a*dirN[2] + h*pp[2]*sign
+    ];
+    const thighDir = [knee[0]-hipWorld[0], knee[1]-hipWorld[1], knee[2]-hipWorld[2]];
+    const thighLen = Math.sqrt(thighDir[0]*thighDir[0]+thighDir[1]*thighDir[1]+thighDir[2]*thighDir[2]);
+    const thighDirN = [thighDir[0]/thighLen, thighDir[1]/thighLen, thighDir[2]/thighLen];
+    const shinDir = [target[0]-knee[0], target[1]-knee[1], target[2]-knee[2]];
+    const shinLen = Math.sqrt(shinDir[0]*shinDir[0]+shinDir[1]*shinDir[1]+shinDir[2]*shinDir[2]);
+    const shinDirN = [shinDir[0]/shinLen, shinDir[1]/shinLen, shinDir[2]/shinLen];
+    // thigh world matrix: position at hip, +Y maps to thighDirN
+    const thighWorld = mat4Mul(mat4Translate(hipWorld[0], hipWorld[1], hipWorld[2]), mat4RotateToDir(thighDirN));
+    // knee world matrix: position at knee, +Y maps to shinDirN
+    const kneeWorld = mat4Mul(mat4Translate(knee[0], knee[1], knee[2]), mat4RotateToDir(shinDirN));
+    // hoof world matrix: position at target, +Y maps to ground normal
+    const groundNormal = [0, 1, 0]; // approximate
+    const hoofWorld = mat4Mul(mat4Translate(target[0], target[1], target[2]), mat4RotateToDir(groundNormal));
+    // set local matrices
+    const thighParent = worldMatrices[hipNodes[i]];
+    const thighLocal = mat4Mul(mat4Inv(thighParent), thighWorld);
+    const kneeParent = worldMatrices[thighNodes[i]];
+    const kneeLocal = mat4Mul(mat4Inv(kneeParent), kneeWorld);
+    const hoofParent = worldMatrices[kneeNodes[i]];
+    const hoofLocal = mat4Mul(mat4Inv(kneeParent), hoofWorld);
+    animal.nodes[thighNodes[i]].local = thighLocal;
+    animal.nodes[kneeNodes[i]].local = kneeLocal;
+    animal.nodes[hoofNodes[i]].local = hoofLocal;
+  }
+}
+
+function computeNeck(animal, t){
+  // neck angle: 0 = upright, negative = down
+  const neckBaseLocal = mat4RotateZ(animal.neckAngle / 3);
+  const neck1Local = mat4RotateZ(animal.neckAngle / 3);
+  const neck2Local = mat4RotateZ(animal.neckAngle / 3);
+  const headLocal = mat4RotateZ(animal.headAngle);
+  animal.nodes[2].local = neckBaseLocal;
+  animal.nodes[3].local = neck1Local;
+  animal.nodes[4].local = neck2Local;
+  animal.nodes[5].local = headLocal;
+}
+
+function computeTail(animal, t){
+  const tailLocal = mat4RotateY(Math.sin(t * 3.0) * 0.3);
+  animal.nodes[6].local = tailLocal;
+}
+
+// ---------------------------------- animation state ----------------------------------
+const LOOP_TIME = 20;
+const time = 0;
+
+// path
+const start = [-9, 2];
+const water = [0, 0];
+const away = [7, -3];
+
+function lerp(a, b, s){ return [a[0]+(b[0]-a[0])*s, a[1]+(b[1]-a[1])*s]; }
+
+function pathPoint(t){
+  if(t < 5){
+    const s = t/5;
+    return lerp(start, water, s);
+  } else if(t < 8){
+    return water;
+  } else if(t < 13){
+    const s = (t-8)/5;
+    return lerp(water, away, s);
+  } else if(t < 14){
+    return away;
+  } else {
+    const s = (t-14)/6;
+    return lerp(away, start, s);
+  }
+}
+function pathDirection(t){
+  const p1 = pathPoint((t+0.01+LOOP_TIME) % LOOP_TIME), p2 = pathPoint((t-0.01+LOOP_TIME) % LOOP_TIME);
+  const dx = p1[0]-p2[0], dz = p1[1]-p2[1];
+  const len = Math.sqrt(dx*dx+dz*dz);
+  if(len < 0.001) return [1, 0];
+  return [dx/len, dz/len];
+}
+
+function stumbleFactor(t){
+  // calf stumble around t=9.5
+  if(t < 9.0) return 0;
+  if(t < 9.5) return (t-9.0)/0.5;
+  if(t < 10.5) return 1;
+  if(t < 11.5) return (11.5-t)/1.0;
+  return 0;
+}
+
+function neckAngle(t){
+  // drinking: t in [5,8)
+  if(t < 5) return 0;
+  if(t < 6) return -1.2 * (t-5)/1.0;
+  if(t < 7) return -1.2;
+  if(t < 8) return -1.2 * (8-t)/1.0;
+  return 0;
+}
+
+function headAngle(t){
+  if(t < 5) return 0;
+  if(t < 6) return 0.5 * (t-5)/1.0;
+  if(t < 7) return 0.5;
+  if(t < 8) return 0.5 * (8-t)/1.0;
+  return 0;
+}
+
+// gait
+function gaitFor(t, speed){
+  const phase = t * speed * 2.0;
+  return {
+    frontLeft: phase % 1,
+    frontRight: (phase + 0.5) % 1,
+    backLeft: (phase + 0.5) % 1,
+    backRight: phase % 1
+  };
+}
+
+// foot tracking
+const feet = {
+  mother: [
+    {x:0, z:0, planted:false},
+    {x:0, z:0, planted:false},
+    {x:0, z:0, planted:false},
+    {x:0, z:0, planted:false}
+  ],
+  calf: [
+    {x:0, z:0, planted:false},
+    {x:0, z:0, planted:false},
+    {x:0, z:0, planted:false},
+    {x:0, z:0, planted:false}
+  ]
+};
+
+function computeFootTargets(animal, t, bodyMatrix, feet){
+  // body forward in world
+  const bw = bodyMatrix;
+  const forward = [bw[0], bw[1], bw[2]];
+  const lateral = [bw[8], bw[9], bw[10]];
+  const bodyPos = mat4ToVec(bodyMatrix);
+  const stride = animal.scale * 0.8;
+  const lateralOffset = 0.32 * animal.scale;
+  const gait = gaitFor(t, animal.speed);
+  const footTargets = [];
+  const phases = [gait.frontLeft, gait.frontRight, gait.backLeft, gait.backRight];
+  const lateralSigns = [-1, 1, -1, 1];
+  const forwardOffsets = [0.45, 0.45, -0.45, -0.45];
+  for(let i=0;i<4;i++){
+    const phase = phases[i];
+    const foot = feet[i];
+    if(phase < 0.6){
+      // stance: foot stays
+      footTargets.push([foot.x, groundHeight(foot.x, foot.z), foot.z]);
+    } else {
+      // swing: lerp from foot to next target
+      const s = (phase - 0.6) / 0.4;
+      const nextX = bodyPos[0] + forward[0] * (forwardOffsets[i]*animal.scale + stride * s) + lateral[0] * lateralSigns[i] * lateralOffset;
+      const nextZ = bodyPos[2] + forward[2] * (forwardOffsets[i]*animal.scale + stride * s) + lateral[2] * lateralSigns[i] * lateralOffset;
+      const x = foot.x + (nextX - foot.x) * s;
+      const z = foot.z + (nextZ - foot.z) * s;
+      const lift = Math.sin(s * Math.PI) * 0.25 * animal.scale;
+      footTargets.push([x, groundHeight(x, z) + lift, z]);
+      // at end of swing, foot is planted
+      if(s >= 0.99){
+        foot.x = nextX; foot.z = nextZ; foot.planted = true;
+      }
+    }
+  }
+  return footTargets;
+}
+
+// ---------------------------------- drips ----------------------------------
+const dripList = [];
+const rippleList = [];
+
+function spawnDrip(x, y, z){
+  dripList.push({x, y, z, vx:0, vy:-0.5, vz:0, life:0});
+}
+
+function updateDrips(t){
+  // remove drips that reached water
+  for(let i = dripList.length-1; i >= 0; i--){
+    const d = dripList[i];
+    d.vx += 0; d.vy -= 9.8 * 0.05; d.vz += 0;
+    d.x += d.vx * 0.05; d.y += d.vy * 0.05; d.z += d.vz * 0.05;
+    if(d.y <= WATERHOLE.waterHeight){
+      // spawn ripple
+      rippleList.push({x: d.x, z: d.z, startTime: t, amplitude: 0.3});
+      if(rippleList.length > 8) rippleList.shift();
+      dripList.splice(i, 1);
+    }
+  }
+}
+
+// ---------------------------------- main loop ----------------------------------
+function main(){
+  time += 1/60;
+  const t = time % LOOP_TIME;
+  // mother
+  const mPos = pathPoint(t);
+  const mDir = pathDirection(t);
+  const mYaw = Math.atan2(-mDir[1], mDir[0]);
+  const mGroundY = groundHeight(mPos[0], mPos[1]);
+  const mRoot = mat4Translate(mPos[0], mGroundY + 1.45, mPos[1]);
+  mRoot = mat4Mul(mRoot, mat4RotateY(mYaw));
+  // drinking neck
+  mother.neckAngle = neckAngle(t);
+  mother.headAngle = headAngle(t);
+  // calf
+  const cPos = pathPoint((t - 1.8 + LOOP_TIME) % LOOP_TIME);
+  const cDir = pathDirection((t - 1.8 + LOOP_TIME) % LOOP_TIME);
+  const cYaw = Math.atan2(-cDir[1], cDir[0]);
+  const cGroundY = groundHeight(cPos[0], cPos[1]);
+  const stumble = stumbleFactor(t);
+  const calfRoot = mat4Translate(cPos[0], cGroundY + 0.9, cPos[1]);
+  calfRoot = mat4Mul(calfRoot, mat4RotateY(cYaw));
+  if(stumble > 0){
+    calfRoot = mat4Mul(calfRoot, mat4RotateX(stumble * 0.4));
+    calfRoot = mat4Mul(calfRoot, mat4RotateZ(stumble * 0.2));
+  }
+  // calf neck
+  calf.neckAngle = 0;
+  calf.headAngle = 0;
+  // set roots
+  mother.rootMatrix = mRoot;
+  calf.rootMatrix = calfRoot;
+  // compute world matrices
+  const worldMatrices = computeWorldMatrices(mother);
+  // neck
+  computeNeck(mother, t);
+  computeTail(mother, t);
+  // compute foot targets
+  const mFootTargets = computeFootTargets(mother, t, mRoot, feet.mother);
+  computeLegs(mother, t, mRoot, mFootTargets);
+  // recompute world matrices
+  const worldMatrices2 = computeWorldMatrices(mother);
+  // drips when lifting head
+  if(t >= 7 && t < 8){
+    // spawn drips
+    const headWorld = worldMatrices2[5];
+    const mouth = mat4ToVec(headWorld);
+    // mouth position: muzzle direction
+    const muzzle = mat4Vec(headWorld, [0.32, 0, 0]);
+    if(Math.floor(t * 10) % 2 === 0){
+      spawnDrip(muzzle[0], muzzle[1], muzzle[2]);
+    }
+  }
+  // calf
+  const cFootTargets = computeFootTargets(calf, t, calfRoot, feet.calf);
+  computeLegs(calf, t, calfRoot, cFootTargets);
+  // recompute
+  const worldMatrices3 = computeWorldMatrices(calf);
+  // update drips
+  updateDrips(t);
+  // render
+  gl.clearColor(0.35, 0.55, 0.85, 1.0);
+  gl.enable(gl.DEPTH_TEST);
+  gl.enable(gl.TEXTURE_2D);
+  // sky
+  drawSky(skyMesh, mat4Translate(0,0,0), skyShader);
+  // ground
+  drawMesh(groundMesh, groundTexture, mat4Translate(0,0,0), litShader);
+  // water
+  drawWater(waterMesh, mat4Translate(0, WATERHOLE.waterHeight, 0), waterShader);
+  // animals
+  drawAnimal(mother, worldMatrices2);
+  drawAnimal(calf, worldMatrices3);
+  // drips
+  for(const d of dripList){
+    drawMesh(dripMesh, dripTexture, mat4Translate(d.x, d.y, d.z), litShader);
+  }
+  requestAnimationFrame(main);
+}
+
+// ---------------------------------- input ----------------------------------
+let drag = false, lastX = 0, lastY = 0;
+canvas.addEventListener('mousedown', e => { drag = true; lastX = e.clientX; lastY = e.clientY; });
+canvas.addEventListener('mousemove', e => {
+  if(!drag) return;
+  const dx = e.clientX - lastX, dy = e.clientY - lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  camera.yaw += dx * 0.005;
+  camera.pitch = Math.max(-0.2, Math.min(1.2, camera.pitch + dy * 0.005));
+});
+canvas.addEventListener('mouseup', () => { drag = false; });
+canvas.addEventListener('wheel', e => {
+  camera.radius = Math.max(4, Math.min(30, camera.radius + e.deltaY * 0.01));
+});
+
+// ---------------------------------- resize ----------------------------------
+function resize(){
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ---------------------------------- init ----------------------------------
+const groundMesh = buildGround();
+const groundTexture = makeTexture(makeGroundTexture(512));
+const waterMesh = buildWater();
+const skyMesh = buildSky();
+const mother = buildGiraffe(1.0, makeGiraffeCoat(512, '#c9a061', '#3d2b1a', '#e8c98a', 42), false);
+const calf = buildGiraffe(0.62, makeGiraffeCoat(512, '#b89a6a', '#4a3520', '#d8b98a', 77), true);
+const dripMesh = makeSphere(0.03, 8);
+const dripTexture = makeTexture(document.createElement('canvas'));
+
+// speed
+mother.speed = 1.8;
+calf.speed = 1.8;
+
+// ripples cleanup
+function clearRipples(){ rippleList.length = 0; }
+
+requestAnimationFrame(main);
+</script>
+</body>
+</html>

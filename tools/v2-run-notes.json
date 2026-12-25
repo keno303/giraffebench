@@ -150,5 +150,21 @@
  "subquadratic--subq-savant-1.5-oc": {
   "de": "Subquadratic erlaubt höchstens 32 768 Ausgabe-Tokens pro Antwort, die meisten anderen Modelle bekamen 128 000.",
   "en": "Subquadratic allows at most 32,768 output tokens per response; most other models got 128,000."
+ },
+ "neutrino-2-pi": {
+  "de": "Extremtest mit weniger als 2 Bit pro Gewicht, zählt nicht in der Rangliste pro Modell. Beide Versuche brachen mit einem JavaScript-Fehler ab und zeigen nichts. Beide Male wiederholte das Modell am Ende denselben Befehl endlos.",
+  "en": "Extreme test with less than 2 bits per weight, not counted in the per-model ranking. Both attempts stop with a JavaScript error and show nothing. Both times the model ended up repeating the same command endlessly."
+ },
+ "neutrino-2-oc": {
+  "de": "Extremtest mit weniger als 2 Bit pro Gewicht, zählt nicht in der Rangliste pro Modell. Beide Versuche zeigen nichts: Der erste brach mit einem JavaScript-Fehler ab, der zweite lud eine Three.js-Datei, die sich nicht als Modul einbinden lässt.",
+  "en": "Extreme test with less than 2 bits per weight, not counted in the per-model ranking. Both attempts show nothing: the first stops with a JavaScript error, the second loads a Three.js file that cannot be imported as a module."
+ },
+ "ternary-bonsai-2.5-27b-ptq1_0-pi": {
+  "de": "Extremtest mit weniger als 2 Bit pro Gewicht, zählt nicht in der Rangliste pro Modell. In beiden Versuchen dachte das Modell in einer einzigen Antwort, bis die Ausgabegrenze von 65 536 Tokens erreicht war, und schrieb keine Datei.",
+  "en": "Extreme test with less than 2 bits per weight, not counted in the per-model ranking. In both attempts the model kept thinking in a single answer until it hit the 65,536-token output limit and wrote no file."
+ },
+ "ternary-bonsai-2.5-27b-ptq1_0-oc": {
+  "de": "Extremtest mit weniger als 2 Bit pro Gewicht, zählt nicht in der Rangliste pro Modell. Lief mit Bild-Encoder und dem eingebauten MTP-Kopf für spekulatives Dekodieren.",
+  "en": "Extreme test with less than 2 bits per weight, not counted in the per-model ranking. Ran with the image encoder and the built-in MTP head for speculative decoding."
  }
 }
