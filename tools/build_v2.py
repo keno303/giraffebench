@@ -462,9 +462,14 @@ def gallery(lang, runs):
 def external_hosts(folder):
     pattern = re.compile(r'''(?:src\s*=\s*|<link[^>]*?href\s*=\s*|from\s*|(?:fetch|import)\s*\(\s*|:\s*)["']https?://([^/"'\s]+)/''')
     hosts=set()
+    # A page that ships its own three.js names the CDN copy only as a fallback, so that URL does not count.
+    page=(OUT/'g'/folder/'index.html').read_text(errors='replace')
+    own=[s for s in re.findall(r'<script[^>]*\ssrc=["\'](?!https?:|//)([^"\']*three[^"\'/]*\.js)["\']',page) if (OUT/'g'/folder/s).is_file()]
+    fallback=re.compile(r'https?://[^"\'\s]+/three(?:\.module)?(?:\.min)?\.js')
     for path in (OUT/'g'/folder).rglob('*'):
         if path.suffix.lower() in {'.html','.css','.js','.mjs'}:
-            hosts.update(pattern.findall(path.read_text(errors='replace')))
+            text=path.read_text(errors='replace')
+            hosts.update(pattern.findall(fallback.sub('',text) if own else text))
     # Loopback addresses come from the model's own test scripts, never from the scene.
     return sorted(h for h in hosts - {'www.w3.org','giraffebench.net'} if not re.match(r'(localhost|127\.|\[::1\])', h))
 
