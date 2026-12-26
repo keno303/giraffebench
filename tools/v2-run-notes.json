@@ -166,5 +166,9 @@
  "ternary-bonsai-2.5-27b-ptq1_0-oc": {
   "de": "Extremtest mit weniger als 2 Bit pro Gewicht, zählt nicht in der Rangliste pro Modell. Lief mit Bild-Encoder und dem eingebauten MTP-Kopf für spekulatives Dekodieren.",
   "en": "Extreme test with less than 2 bits per weight, not counted in the per-model ranking. Ran with the image encoder and the built-in MTP head for speculative decoding."
+ },
+ "moonshotai--kimi-k3.2-flash-pi": {
+  "de": "Der Lauf brach nach mehr als fünf Stunden ab: Das Modell hatte sich so viele Screenshots seiner Szene angesehen, dass die Anfrage das Bilderlimit von 30 MB überschritt. Gezeigt wird die letzte Fassung bis dahin; die arbeitsinfo.txt fehlt.",
+  "en": "The run broke off after more than five hours: the model had looked at so many screenshots of its scene that the request exceeded the 30 MB image limit. This is the last version up to that point; arbeitsinfo.txt is missing."
  }
 }
