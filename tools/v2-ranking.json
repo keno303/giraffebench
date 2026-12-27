@@ -1,838 +1,854 @@
 {
- "date": "2026-12-26",
- "votes": 6181,
+ "date": "2026-12-27",
+ "votes": 6478,
  "rows": {
   "anthropic--claude-opus-5.6-oc": {
-   "elo": 2397,
-   "n": 77,
+   "elo": 2402,
+   "n": 84,
    "rank": 1,
    "prov": false,
    "best": 1,
    "worst": 1
   },
   "anthropic--claude-opus-5.6-pi": {
-   "elo": 2267,
-   "n": 81,
+   "elo": 2273,
+   "n": 83,
    "rank": 2,
    "prov": false,
    "best": 2,
    "worst": 2
   },
   "anthropic--claude-sonnet-5.6-oc": {
-   "elo": 2226,
-   "n": 76,
+   "elo": 2231,
+   "n": 81,
    "rank": 3,
    "prov": false,
    "best": 3,
    "worst": 3
   },
   "openai--gpt-6.3-astra-pi": {
-   "elo": 2221,
-   "n": 146,
+   "elo": 2228,
+   "n": 148,
    "rank": 4,
    "prov": false,
    "best": 4,
    "worst": 4
   },
   "anthropic--claude-sonnet-5.6-pi": {
-   "elo": 2199,
-   "n": 89,
+   "elo": 2207,
+   "n": 95,
    "rank": 5,
    "prov": false,
    "best": 5,
    "worst": 5
   },
   "openai--gpt-6.3-astra-oc": {
-   "elo": 2160,
-   "n": 147,
+   "elo": 2166,
+   "n": 150,
    "rank": 6,
    "prov": false,
    "best": 6,
    "worst": 6
   },
   "anthropic--claude-fable-5.2-oc": {
-   "elo": 2053,
-   "n": 151,
+   "elo": 2058,
+   "n": 156,
    "rank": 7,
    "prov": false,
    "best": 7,
    "worst": 7
   },
   "openai--gpt-6.2-sol-oc": {
-   "elo": 1981,
-   "n": 145,
+   "elo": 1994,
+   "n": 151,
    "rank": 8,
    "prov": false,
    "best": 8,
    "worst": 8
   },
   "minimax--minimax-m4-pi": {
-   "elo": 1951,
-   "n": 148,
+   "elo": 1950,
+   "n": 149,
    "rank": 9,
    "prov": false,
    "best": 9,
    "worst": 9
   },
   "openai--gpt-6.2-sol-pi": {
-   "elo": 1867,
-   "n": 142,
+   "elo": 1856,
+   "n": 144,
    "rank": 10,
    "prov": false,
    "best": 10,
    "worst": 10
   },
   "anthropic--claude-fable-5.2-pi": {
-   "elo": 1725,
-   "n": 161,
+   "elo": 1740,
+   "n": 168,
    "rank": 11,
    "prov": false,
    "best": 11,
    "worst": 11
   },
   "minimax--minimax-m4-oc": {
-   "elo": 1704,
-   "n": 138,
+   "elo": 1727,
+   "n": 151,
    "rank": 12,
    "prov": false,
    "best": 12,
    "worst": 12
   },
   "deepseek--deepseek-v4.1-flash-1214-pi": {
-   "elo": 1701,
-   "n": 125,
+   "elo": 1711,
+   "n": 130,
    "rank": 13,
    "prov": false,
    "best": 13,
    "worst": 13
   },
   "anthropic--claude-opus-5.5-oc": {
-   "elo": 1687,
-   "n": 182,
+   "elo": 1708,
+   "n": 193,
    "rank": 14,
    "prov": false,
    "best": 14,
    "worst": 14
   },
   "deepseek--deepseek-v4.1-flash-1214-oc": {
-   "elo": 1658,
-   "n": 151,
+   "elo": 1644,
+   "n": 160,
    "rank": 15,
    "prov": false,
    "best": 15,
    "worst": 15
   },
-  "anthropic--claude-opus-5.5-pi": {
-   "elo": 1645,
-   "n": 156,
+  "google--gemini-4-neon-pi": {
+   "elo": 1643,
+   "n": 146,
    "rank": 16,
    "prov": false,
    "best": 16,
    "worst": 16
   },
-  "google--gemini-4-neon-pi": {
-   "elo": 1632,
-   "n": 140,
+  "anthropic--claude-opus-5.5-pi": {
+   "elo": 1639,
+   "n": 162,
    "rank": 17,
    "prov": false,
    "best": 17,
    "worst": 17
   },
-  "anthropic--claude-sonnet-5.5-pi": {
-   "elo": 1574,
-   "n": 140,
+  "moonshotai--kimi-k3.2-flash-pi": {
+   "elo": 1620,
+   "n": 38,
    "rank": 18,
-   "prov": false,
-   "best": 18,
-   "worst": 18
+   "prov": true,
+   "best": 10,
+   "worst": 25
   },
-  "google--gemini-helium-oc": {
-   "elo": 1542,
-   "n": 95,
+  "moonshotai--kimi-k3.2-flash-oc": {
+   "elo": 1568,
+   "n": 37,
    "rank": 19,
-   "prov": false,
-   "best": 19,
-   "worst": 19
+   "prov": true,
+   "best": 11,
+   "worst": 29
   },
-  "google--gemini-4-carbon-pi": {
-   "elo": 1542,
-   "n": 146,
+  "anthropic--claude-sonnet-5.5-pi": {
+   "elo": 1555,
+   "n": 151,
    "rank": 20,
    "prov": false,
    "best": 20,
    "worst": 20
   },
-  "anthropic--claude-sonnet-5.5-oc": {
-   "elo": 1451,
-   "n": 128,
+  "google--gemini-helium-oc": {
+   "elo": 1539,
+   "n": 100,
    "rank": 21,
    "prov": false,
    "best": 21,
    "worst": 21
   },
-  "meta--muse-ember-1.1-pi": {
-   "elo": 1443,
-   "n": 121,
+  "google--gemini-4-carbon-pi": {
+   "elo": 1520,
+   "n": 152,
    "rank": 22,
    "prov": false,
    "best": 22,
    "worst": 22
   },
-  "google--gemini-4-neon-oc": {
-   "elo": 1433,
-   "n": 166,
+  "anthropic--claude-sonnet-5.5-oc": {
+   "elo": 1441,
+   "n": 135,
    "rank": 23,
    "prov": false,
    "best": 23,
    "worst": 23
   },
-  "deepseek--deepseek-v4.1-flash-1017-oc": {
-   "elo": 1382,
-   "n": 146,
+  "meta--muse-ember-1.1-pi": {
+   "elo": 1428,
+   "n": 129,
    "rank": 24,
    "prov": false,
    "best": 24,
    "worst": 24
   },
-  "google--gemini-4-hydrogen-pi": {
-   "elo": 1377,
-   "n": 134,
+  "google--gemini-4-neon-oc": {
+   "elo": 1423,
+   "n": 172,
    "rank": 25,
    "prov": false,
    "best": 25,
    "worst": 25
   },
-  "z-ai--glm-5.4-oc": {
-   "elo": 1371,
-   "n": 118,
+  "deepseek--deepseek-v4.1-flash-1017-oc": {
+   "elo": 1369,
+   "n": 152,
    "rank": 26,
    "prov": false,
    "best": 26,
    "worst": 26
   },
-  "google--gemini-4-hydrogen-oc": {
+  "z-ai--glm-5.4-oc": {
    "elo": 1368,
-   "n": 135,
+   "n": 128,
    "rank": 27,
    "prov": false,
    "best": 27,
    "worst": 27
   },
-  "google--gemini-helium-pi": {
-   "elo": 1358,
-   "n": 86,
+  "google--gemini-4-hydrogen-pi": {
+   "elo": 1365,
+   "n": 137,
    "rank": 28,
    "prov": false,
    "best": 28,
    "worst": 28
   },
-  "meta--muse-ember-1.1-oc": {
-   "elo": 1349,
-   "n": 114,
+  "google--gemini-4-hydrogen-oc": {
+   "elo": 1361,
+   "n": 139,
    "rank": 29,
    "prov": false,
    "best": 29,
    "worst": 29
   },
-  "deepseek--deepseek-v4.1-flash-1017-pi": {
-   "elo": 1320,
-   "n": 163,
+  "google--gemini-helium-pi": {
+   "elo": 1345,
+   "n": 91,
    "rank": 30,
    "prov": false,
    "best": 30,
    "worst": 30
   },
-  "subquadratic--subq-savant-1.5-oc": {
-   "elo": 1317,
-   "n": 54,
+  "meta--muse-ember-1.1-oc": {
+   "elo": 1338,
+   "n": 115,
    "rank": 31,
    "prov": false,
    "best": 31,
    "worst": 31
   },
-  "qwen--qwen4-max-pi": {
-   "elo": 1288,
-   "n": 177,
+  "deepseek--deepseek-v4.1-flash-1017-pi": {
+   "elo": 1313,
+   "n": 171,
    "rank": 32,
    "prov": false,
    "best": 32,
    "worst": 32
   },
-  "tencent--hy4.1-flash-oc": {
-   "elo": 1267,
-   "n": 52,
+  "subquadratic--subq-savant-1.5-oc": {
+   "elo": 1292,
+   "n": 59,
    "rank": 33,
    "prov": false,
    "best": 33,
    "worst": 33
   },
-  "subquadratic--subq-savant-1.5-pi": {
-   "elo": 1249,
-   "n": 51,
+  "qwen--qwen4-max-pi": {
+   "elo": 1279,
+   "n": 180,
    "rank": 34,
    "prov": false,
    "best": 34,
    "worst": 34
   },
-  "tencent--hy4-oc": {
-   "elo": 1243,
-   "n": 133,
+  "tencent--hy4.1-flash-oc": {
+   "elo": 1254,
+   "n": 56,
    "rank": 35,
    "prov": false,
    "best": 35,
    "worst": 35
   },
-  "thinkingmachines--inkling-2-small-pi": {
-   "elo": 1234,
-   "n": 134,
+  "subquadratic--subq-savant-1.5-pi": {
+   "elo": 1238,
+   "n": 55,
    "rank": 36,
    "prov": false,
    "best": 36,
    "worst": 36
   },
   "mistralai--mistral-5-flash-oc": {
-   "elo": 1231,
-   "n": 118,
+   "elo": 1223,
+   "n": 122,
    "rank": 37,
    "prov": false,
    "best": 37,
    "worst": 37
   },
-  "moonshotai--kimi-k3.1-pro-pi": {
-   "elo": 1224,
-   "n": 184,
+  "thinkingmachines--inkling-2-small-pi": {
+   "elo": 1223,
+   "n": 136,
    "rank": 38,
    "prov": false,
    "best": 38,
    "worst": 38
   },
-  "xiaomi--mimo-v2.6-pro-pi": {
-   "elo": 1186,
-   "n": 131,
+  "moonshotai--kimi-k3.1-pro-pi": {
+   "elo": 1213,
+   "n": 190,
    "rank": 39,
    "prov": false,
    "best": 39,
    "worst": 39
   },
-  "mistralai--mistral-5-flash-pi": {
-   "elo": 1171,
-   "n": 100,
+  "tencent--hy4-oc": {
+   "elo": 1212,
+   "n": 138,
    "rank": 40,
    "prov": false,
    "best": 40,
    "worst": 40
   },
-  "mistralai--mistral-5-nano-oc": {
-   "elo": 1149,
-   "n": 98,
+  "xiaomi--mimo-v2.6-pro-pi": {
+   "elo": 1177,
+   "n": 138,
    "rank": 41,
    "prov": false,
    "best": 41,
    "worst": 41
   },
-  "stepfun--step-5-pi": {
-   "elo": 1113,
-   "n": 156,
+  "mistralai--mistral-5-flash-pi": {
+   "elo": 1155,
+   "n": 105,
    "rank": 42,
    "prov": false,
    "best": 42,
    "worst": 42
   },
-  "tencent--hy4-pi": {
-   "elo": 1052,
-   "n": 112,
+  "mistralai--mistral-5-nano-oc": {
+   "elo": 1138,
+   "n": 103,
    "rank": 43,
    "prov": false,
    "best": 43,
    "worst": 43
   },
-  "meta--muse-wonder-pi": {
-   "elo": 1048,
-   "n": 159,
+  "stepfun--step-5-pi": {
+   "elo": 1102,
+   "n": 158,
    "rank": 44,
    "prov": false,
    "best": 44,
    "worst": 44
   },
-  "tencent--hy4-flash-oc": {
-   "elo": 1029,
-   "n": 120,
+  "tencent--hy4-pi": {
+   "elo": 1035,
+   "n": 114,
    "rank": 45,
    "prov": false,
    "best": 45,
    "worst": 45
   },
-  "qwen4-llamacpp-4090-pi": {
-   "elo": 1028,
-   "n": 164,
+  "meta--muse-wonder-pi": {
+   "elo": 1032,
+   "n": 167,
    "rank": 46,
    "prov": false,
    "best": 46,
    "worst": 46
   },
-  "muse-glimmer-1.5-30b-pi": {
-   "elo": 1020,
-   "n": 84,
+  "tencent--hy4-flash-oc": {
+   "elo": 1021,
+   "n": 125,
    "rank": 47,
    "prov": false,
    "best": 47,
    "worst": 47
   },
-  "moonshotai--kimi-k3.1-pro-oc": {
-   "elo": 1003,
-   "n": 125,
+  "qwen4-llamacpp-4090-pi": {
+   "elo": 1018,
+   "n": 171,
    "rank": 48,
    "prov": false,
    "best": 48,
    "worst": 48
   },
-  "mistralai--mistral-5-nano-pi": {
-   "elo": 1002,
-   "n": 112,
+  "muse-glimmer-1.5-30b-pi": {
+   "elo": 1007,
+   "n": 89,
    "rank": 49,
    "prov": false,
    "best": 49,
    "worst": 49
   },
-  "stepfun--step-5-oc": {
-   "elo": 996,
-   "n": 151,
+  "mistralai--mistral-5-nano-pi": {
+   "elo": 995,
+   "n": 115,
    "rank": 50,
    "prov": false,
    "best": 50,
    "worst": 50
   },
-  "qwen--qwen4-35b-a3b-oc": {
-   "elo": 984,
-   "n": 89,
+  "moonshotai--kimi-k3.1-pro-oc": {
+   "elo": 991,
+   "n": 128,
    "rank": 51,
    "prov": false,
    "best": 51,
    "worst": 51
   },
-  "meta--muse-wonder-oc": {
-   "elo": 974,
-   "n": 180,
+  "qwen--qwen4-35b-a3b-oc": {
+   "elo": 987,
+   "n": 93,
    "rank": 52,
    "prov": false,
    "best": 52,
    "worst": 52
   },
-  "deepseek--deepseek-v4.1-flash-pi": {
-   "elo": 964,
-   "n": 118,
+  "stepfun--step-5-oc": {
+   "elo": 982,
+   "n": 153,
    "rank": 53,
    "prov": false,
    "best": 53,
    "worst": 53
   },
-  "anthropic--claude-haiku-5.5-pi": {
-   "elo": 955,
-   "n": 136,
+  "meta--muse-wonder-oc": {
+   "elo": 963,
+   "n": 185,
    "rank": 54,
    "prov": false,
    "best": 54,
    "worst": 54
   },
-  "qwen--qwen4-max-oc": {
+  "deepseek--deepseek-v4.1-flash-pi": {
    "elo": 954,
-   "n": 166,
+   "n": 121,
    "rank": 55,
    "prov": false,
    "best": 55,
    "worst": 55
   },
-  "qwen--qwen3.8-max-0902-oc": {
-   "elo": 942,
-   "n": 99,
+  "qwen--qwen4-max-oc": {
+   "elo": 943,
+   "n": 169,
    "rank": 56,
    "prov": false,
    "best": 56,
    "worst": 56
   },
-  "tencent--hy4.1-flash-pi": {
-   "elo": 941,
-   "n": 51,
+  "anthropic--claude-haiku-5.5-pi": {
+   "elo": 933,
+   "n": 140,
    "rank": 57,
    "prov": false,
    "best": 57,
    "worst": 57
   },
   "tencent--hy4-flash-pi": {
-   "elo": 941,
-   "n": 109,
+   "elo": 933,
+   "n": 112,
    "rank": 58,
    "prov": false,
    "best": 58,
    "worst": 58
   },
-  "x-ai--grok-4.7-oc": {
-   "elo": 925,
-   "n": 166,
+  "tencent--hy4.1-flash-pi": {
+   "elo": 933,
+   "n": 57,
    "rank": 59,
    "prov": false,
    "best": 59,
    "worst": 59
   },
-  "amazon--ergo-1.0-pi": {
-   "elo": 924,
-   "n": 143,
+  "qwen--qwen3.8-max-0902-oc": {
+   "elo": 930,
+   "n": 104,
    "rank": 60,
    "prov": false,
    "best": 60,
    "worst": 60
   },
-  "esatapedico--Qwen3.8-27B-NVFP4-MTP-GGUF-MTP-LOW-pi": {
-   "elo": 907,
-   "n": 74,
+  "x-ai--grok-4.7-oc": {
+   "elo": 915,
+   "n": 173,
    "rank": 61,
    "prov": false,
    "best": 61,
    "worst": 61
   },
-  "inkling-mini-llamacpp-4090-pi": {
-   "elo": 905,
-   "n": 152,
+  "amazon--ergo-1.0-pi": {
+   "elo": 910,
+   "n": 147,
    "rank": 62,
    "prov": false,
    "best": 62,
    "worst": 62
   },
-  "muse-glimmer-1.5-30b-vision-oc": {
-   "elo": 860,
-   "n": 93,
+  "esatapedico--Qwen3.8-27B-NVFP4-MTP-GGUF-MTP-LOW-pi": {
+   "elo": 894,
+   "n": 77,
    "rank": 63,
    "prov": false,
    "best": 63,
    "worst": 63
   },
-  "amazon--ergo-1.0-oc": {
-   "elo": 839,
-   "n": 175,
+  "inkling-mini-llamacpp-4090-pi": {
+   "elo": 890,
+   "n": 157,
    "rank": 64,
    "prov": false,
    "best": 64,
    "worst": 64
   },
-  "x-ai--grok-4.7-pi": {
-   "elo": 835,
-   "n": 167,
+  "muse-glimmer-1.5-30b-vision-oc": {
+   "elo": 852,
+   "n": 98,
    "rank": 65,
    "prov": false,
    "best": 65,
    "worst": 65
   },
-  "thinkingmachines--inkling-2-small-oc": {
-   "elo": 830,
-   "n": 109,
+  "amazon--ergo-1.0-oc": {
+   "elo": 828,
+   "n": 175,
    "rank": 66,
    "prov": false,
    "best": 66,
    "worst": 66
   },
-  "unsloth--Qwen4-35B-A3B-GGUF-UD-IQ4_XS-pi": {
-   "elo": 814,
-   "n": 91,
+  "x-ai--grok-4.7-pi": {
+   "elo": 825,
+   "n": 168,
    "rank": 67,
    "prov": false,
    "best": 67,
    "worst": 67
   },
-  "deepseek--deepseek-v4.1-flash-oc": {
-   "elo": 810,
-   "n": 139,
+  "thinkingmachines--inkling-2-small-oc": {
+   "elo": 814,
+   "n": 114,
    "rank": 68,
    "prov": false,
    "best": 68,
    "worst": 68
   },
-  "hy4-flash-sq-96-pi": {
-   "elo": 809,
-   "n": 81,
+  "deepseek--deepseek-v4.1-flash-oc": {
+   "elo": 798,
+   "n": 142,
    "rank": 69,
    "prov": false,
    "best": 69,
    "worst": 69
   },
-  "hy4-flash-sq-96-oc": {
-   "elo": 777,
-   "n": 71,
+  "unsloth--Qwen4-35B-A3B-GGUF-UD-IQ4_XS-pi": {
+   "elo": 790,
+   "n": 95,
    "rank": 70,
    "prov": false,
    "best": 70,
    "worst": 70
   },
-  "muse-glimmer-1.5-30b-vision-pi": {
-   "elo": 776,
-   "n": 89,
+  "hy4-flash-sq-96-pi": {
+   "elo": 785,
+   "n": 87,
    "rank": 71,
    "prov": false,
    "best": 71,
    "worst": 71
   },
-  "meta--muse-spark-1.3-pi": {
-   "elo": 756,
-   "n": 117,
+  "muse-glimmer-1.5-30b-vision-pi": {
+   "elo": 761,
+   "n": 93,
    "rank": 72,
    "prov": false,
    "best": 72,
    "worst": 72
   },
-  "xiaomi--mimo-v2.6-pro-oc": {
-   "elo": 741,
-   "n": 146,
+  "hy4-flash-sq-96-oc": {
+   "elo": 757,
+   "n": 74,
    "rank": 73,
    "prov": false,
    "best": 73,
    "worst": 73
   },
-  "meta--muse-glimmer-1.5-oc": {
-   "elo": 705,
-   "n": 80,
+  "xiaomi--mimo-v2.6-pro-oc": {
+   "elo": 745,
+   "n": 154,
    "rank": 74,
    "prov": false,
    "best": 74,
    "worst": 74
   },
-  "inkling-2-mini-gsq-rco-iq3_s-pi": {
-   "elo": 684,
-   "n": 84,
+  "meta--muse-spark-1.3-pi": {
+   "elo": 741,
+   "n": 120,
    "rank": 75,
    "prov": false,
    "best": 75,
    "worst": 75
   },
-  "anthropic--claude-haiku-5.5-oc": {
-   "elo": 676,
-   "n": 145,
+  "meta--muse-glimmer-1.5-oc": {
+   "elo": 690,
+   "n": 83,
    "rank": 76,
    "prov": false,
    "best": 76,
    "worst": 76
   },
-  "inkling-2-mini-gsq-rco-iq3_s-oc": {
-   "elo": 674,
-   "n": 80,
+  "inkling-2-mini-gsq-rco-iq3_s-pi": {
+   "elo": 670,
+   "n": 88,
    "rank": 77,
    "prov": false,
    "best": 77,
    "worst": 77
   },
-  "inkling-mini-llamacpp-4090-oc": {
-   "elo": 669,
-   "n": 169,
+  "inkling-2-mini-gsq-rco-iq3_s-oc": {
+   "elo": 667,
+   "n": 85,
    "rank": 78,
    "prov": false,
    "best": 78,
    "worst": 78
   },
-  "qwen--qwen4-35b-a3b-pi": {
-   "elo": 653,
-   "n": 91,
+  "inkling-mini-llamacpp-4090-oc": {
+   "elo": 662,
+   "n": 176,
    "rank": 79,
    "prov": false,
    "best": 79,
    "worst": 79
   },
-  "hy4-flash-sq-64-pi": {
-   "elo": 645,
-   "n": 100,
+  "anthropic--claude-haiku-5.5-oc": {
+   "elo": 662,
+   "n": 148,
    "rank": 80,
    "prov": false,
    "best": 80,
    "worst": 80
   },
-  "muse-glimmer-1.5-30b-oc": {
-   "elo": 640,
-   "n": 103,
+  "hy4-flash-sq-64-pi": {
+   "elo": 649,
+   "n": 102,
    "rank": 81,
    "prov": false,
    "best": 81,
    "worst": 81
   },
-  "inkling-2-mini-sq-20-pi": {
-   "elo": 640,
-   "n": 91,
+  "qwen--qwen4-35b-a3b-pi": {
+   "elo": 644,
+   "n": 95,
    "rank": 82,
    "prov": false,
    "best": 82,
    "worst": 82
   },
-  "ternary-bonsai-2.5-27b-ptq1_0-oc": {
-   "elo": 580,
-   "n": 30,
+  "inkling-2-mini-sq-20-pi": {
+   "elo": 626,
+   "n": 99,
    "rank": 83,
-   "prov": true,
-   "best": 67,
-   "worst": 93
+   "prov": false,
+   "best": 83,
+   "worst": 83
   },
-  "qwen--qwen3.8-max-0902-pi": {
-   "elo": 548,
-   "n": 118,
+  "muse-glimmer-1.5-30b-oc": {
+   "elo": 619,
+   "n": 105,
    "rank": 84,
    "prov": false,
    "best": 84,
    "worst": 84
   },
   "mistralai--mistral-large-4-0-oc": {
-   "elo": 537,
-   "n": 138,
+   "elo": 563,
+   "n": 148,
    "rank": 85,
    "prov": false,
    "best": 85,
    "worst": 85
   },
   "prime-intellect--intellect-4-oc": {
-   "elo": 533,
-   "n": 88,
+   "elo": 522,
+   "n": 93,
    "rank": 86,
    "prov": false,
    "best": 86,
    "worst": 86
   },
   "meta--muse-spark-1.3-oc": {
-   "elo": 514,
-   "n": 118,
+   "elo": 521,
+   "n": 122,
    "rank": 87,
    "prov": false,
    "best": 87,
    "worst": 87
   },
-  "openai--gpt-6-luna-oc": {
-   "elo": 503,
-   "n": 132,
+  "qwen--qwen3.8-max-0902-pi": {
+   "elo": 520,
+   "n": 126,
    "rank": 88,
    "prov": false,
    "best": 88,
    "worst": 88
   },
-  "qwen4-llamacpp-4090-oc": {
-   "elo": 489,
-   "n": 178,
+  "openai--gpt-6-luna-oc": {
+   "elo": 491,
+   "n": 136,
    "rank": 89,
    "prov": false,
    "best": 89,
    "worst": 89
   },
-  "inkling-2-mini-sq-20-oc": {
-   "elo": 484,
-   "n": 93,
+  "ternary-bonsai-2.5-27b-ptq1_0-oc": {
+   "elo": 483,
+   "n": 52,
    "rank": 90,
    "prov": false,
    "best": 90,
    "worst": 90
   },
-  "hy4-flash-sq-64-oc": {
-   "elo": 462,
-   "n": 94,
+  "qwen4-llamacpp-4090-oc": {
+   "elo": 477,
+   "n": 182,
    "rank": 91,
    "prov": false,
    "best": 91,
    "worst": 91
   },
-  "bienenelfe-llamacpp-4090-pi": {
-   "elo": 423,
-   "n": 203,
+  "inkling-2-mini-sq-20-oc": {
+   "elo": 471,
+   "n": 100,
    "rank": 92,
    "prov": false,
    "best": 92,
    "worst": 92
   },
-  "openai--gpt-6-luna-pi": {
-   "elo": 341,
-   "n": 123,
+  "hy4-flash-sq-64-oc": {
+   "elo": 461,
+   "n": 99,
    "rank": 93,
    "prov": false,
    "best": 93,
    "worst": 93
   },
-  "deepseek--deepseek-v4-pro-pi": {
-   "elo": 281,
-   "n": 121,
+  "bienenelfe-llamacpp-4090-pi": {
+   "elo": 421,
+   "n": 208,
    "rank": 94,
    "prov": false,
    "best": 94,
    "worst": 94
   },
-  "qwen3.8-flash-next-swift-iq3_s-oc": {
-   "elo": 274,
-   "n": 79,
+  "openai--gpt-6-luna-pi": {
+   "elo": 332,
+   "n": 129,
    "rank": 95,
    "prov": false,
    "best": 95,
    "worst": 95
   },
-  "deepseek--deepseek-v4-pro-oc": {
-   "elo": 169,
-   "n": 119,
+  "qwen3.8-flash-next-swift-iq3_s-oc": {
+   "elo": 274,
+   "n": 85,
    "rank": 96,
    "prov": false,
    "best": 96,
    "worst": 96
   },
-  "qwen3.8-flash-next-iq3_s-pi": {
-   "elo": 161,
-   "n": 74,
+  "deepseek--deepseek-v4-pro-pi": {
+   "elo": 265,
+   "n": 125,
    "rank": 97,
    "prov": false,
    "best": 97,
    "worst": 97
   },
   "qwen3.8-flash-next-swift-iq3_s-pi": {
-   "elo": 149,
-   "n": 79,
+   "elo": 165,
+   "n": 84,
    "rank": 98,
    "prov": false,
    "best": 98,
    "worst": 98
   },
-  "unsloth--Qwen3.8-27B-GGUF-UD-Q4_K_XL-oc": {
-   "elo": 77,
-   "n": 81,
+  "qwen3.8-flash-next-iq3_s-pi": {
+   "elo": 156,
+   "n": 77,
    "rank": 99,
    "prov": false,
    "best": 99,
    "worst": 99
   },
-  "recursive--flint-v1.1_free-oc": {
-   "elo": 47,
-   "n": 78,
+  "deepseek--deepseek-v4-pro-oc": {
+   "elo": 151,
+   "n": 124,
    "rank": 100,
    "prov": false,
    "best": 100,
    "worst": 100
   },
-  "meta--muse-glimmer-1.5-pi": {
-   "elo": -67,
-   "n": 87,
+  "unsloth--Qwen3.8-27B-GGUF-UD-Q4_K_XL-oc": {
+   "elo": 54,
+   "n": 88,
    "rank": 101,
    "prov": false,
    "best": 101,
    "worst": 101
   },
-  "gemma4-26b-pi": {
-   "elo": -91,
-   "n": 93,
+  "recursive--flint-v1.1_free-oc": {
+   "elo": 51,
+   "n": 81,
    "rank": 102,
    "prov": false,
    "best": 102,
    "worst": 102
   },
-  "cyankiwi--gemma-4-12B-it-AWQ-INT4-pi": {
-   "elo": -298,
-   "n": 98,
+  "meta--muse-glimmer-1.5-pi": {
+   "elo": -75,
+   "n": 88,
    "rank": 103,
    "prov": false,
    "best": 103,
    "worst": 103
   },
-  "qwen3.8-flash-next-iq3_s-oc": {
-   "elo": -433,
-   "n": 71,
+  "gemma4-26b-pi": {
+   "elo": -103,
+   "n": 97,
    "rank": 104,
    "prov": false,
    "best": 104,
    "worst": 104
+  },
+  "cyankiwi--gemma-4-12B-it-AWQ-INT4-pi": {
+   "elo": -307,
+   "n": 100,
+   "rank": 105,
+   "prov": false,
+   "best": 105,
+   "worst": 105
+  },
+  "qwen3.8-flash-next-iq3_s-oc": {
+   "elo": -442,
+   "n": 76,
+   "rank": 106,
+   "prov": false,
+   "best": 106,
+   "worst": 106
   }
  }
 }
