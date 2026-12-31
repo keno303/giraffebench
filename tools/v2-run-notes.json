@@ -156,8 +156,8 @@
   "en": "Extreme test with less than 2 bits per weight, not counted in the per-model ranking. Both attempts stop with a JavaScript error and show nothing. Both times the model ended up repeating the same command endlessly."
  },
  "neutrino-2-oc": {
-  "de": "Extremtest mit weniger als 2 Bit pro Gewicht, zählt nicht in der Rangliste pro Modell. Beide Versuche zeigen nichts: Der erste brach mit einem JavaScript-Fehler ab, der zweite lud eine Three.js-Datei, die sich nicht als Modul einbinden lässt.",
-  "en": "Extreme test with less than 2 bits per weight, not counted in the per-model ranking. Both attempts show nothing: the first stops with a JavaScript error, the second loads a Three.js file that cannot be imported as a module."
+  "de": "Extremtest mit weniger als 2 Bit pro Gewicht, zählt nicht in der Rangliste pro Modell. Zu sehen ist nur ein Standbild: Ein JavaScript-Fehler stoppt die Animation, und die Giraffen sind stark fehlerhaft.",
+  "en": "Extreme test with less than 2 bits per weight, not counted in the per-model ranking. Only a still image is visible: a JavaScript error stops the animation, and the giraffes are badly broken."
  },
  "ternary-bonsai-2.5-27b-ptq1_0-pi": {
   "de": "Extremtest mit weniger als 2 Bit pro Gewicht, zählt nicht in der Rangliste pro Modell. In beiden Versuchen dachte das Modell in einer einzigen Antwort, bis die Ausgabegrenze von 65 536 Tokens erreicht war, und schrieb keine Datei.",
@@ -170,5 +170,61 @@
  "moonshotai--kimi-k3.2-flash-pi": {
   "de": "Der Lauf brach nach mehr als fünf Stunden ab: Das Modell hatte sich so viele Screenshots seiner Szene angesehen, dass die Anfrage das Bilderlimit von 30 MB überschritt. Gezeigt wird die letzte Fassung bis dahin; die arbeitsinfo.txt fehlt.",
   "en": "The run broke off after more than five hours: the model had looked at so many screenshots of its scene that the request exceeded the 30 MB image limit. This is the last version up to that point; arbeitsinfo.txt is missing."
+ },
+ "muse-glimmer-1.5-30b-abliterated-ud-q4_k_xl-pi": {
+  "de": "Abliterated: Bei dieser inoffiziellen Fassung wurden die eingebauten Verweigerungen entfernt.",
+  "en": "Abliterated: this unofficial version has had the built-in refusals removed."
+ },
+ "muse-glimmer-1.5-30b-abliterated-ud-q4_k_xl-oc": {
+  "de": "Abliterated: Bei dieser inoffiziellen Fassung wurden die eingebauten Verweigerungen entfernt.",
+  "en": "Abliterated: this unofficial version has had the built-in refusals removed."
+ },
+ "nemochonk-nano-95b-a7b-gsq-rco-iq3_s-pi": {
+  "de": "Mistral veröffentlicht die Gewichte von Mistral 5 Nano unter dem Namen NemoChonk Nano.",
+  "en": "Mistral publishes the weights of Mistral 5 Nano under the name NemoChonk Nano."
+ },
+ "nemochonk-nano-95b-a7b-gsq-rco-iq3_s-oc": {
+  "de": "Mistral veröffentlicht die Gewichte von Mistral 5 Nano unter dem Namen NemoChonk Nano.",
+  "en": "Mistral publishes the weights of Mistral 5 Nano under the name NemoChonk Nano."
+ },
+ "nemotron-cascade-3-30b-a3b-q4_k_m-pi": {
+  "de": "Die Szene läuft, aber die Giraffen sind schlecht zusammengesetzt und das Gelände ist kahl.",
+  "en": "The scene runs, but the giraffes are badly assembled and the landscape is bare."
+ },
+ "nemotron-cascade-3-30b-a3b-q4_k_m-oc": {
+  "de": "Im ersten Versuch erreichte das Modell die Ausgabegrenze, ohne eine Datei zu schreiben. Im zweiten entstand eine Seite, die nichts zeigt.",
+  "en": "In the first attempt the model hit the output limit without writing a file. The second produced a page that shows nothing."
+ },
+ "ornith-1.5-35b-a3b-q4_k_m-pi": {
+  "de": "Stark fehlerhaft: Die Giraffen erscheinen nur kurz als schwarze Körper ohne Beine, das Wasser fehlt wegen eines Shader-Fehlers.",
+  "en": "Badly broken: the giraffes appear only briefly as black bodies without legs, and the water is missing because of a shader error."
+ },
+ "ornith-1.5-35b-a3b-q4_k_m-oc": {
+  "de": "Die Giraffen stehen nur am Wasserloch, sie laufen und trinken nicht.",
+  "en": "The giraffes just stand at the waterhole; they neither walk nor drink."
+ },
+ "relic-y2k-20b-chat-q5_k_m-pi": {
+  "de": "Das Wissen dieses Modells endet am 31. Dezember 1999, Three.js und WebGL kennt es also nicht. Im ersten Versuch schrieb es keine Datei, im zweiten wiederholte es am Ende denselben Befehl endlos.",
+  "en": "This model's knowledge ends on 31 December 1999, so it does not know Three.js or WebGL. In the first attempt it wrote no file; in the second it ended up repeating the same command endlessly."
+ },
+ "relic-y2k-20b-chat-q5_k_m-oc": {
+  "de": "Das Wissen dieses Modells endet am 31. Dezember 1999, Three.js und WebGL kennt es also nicht. Eine index.html entstand in keinem Versuch.",
+  "en": "This model's knowledge ends on 31 December 1999, so it does not know Three.js or WebGL. No attempt produced an index.html."
+ },
+ "dory-2.0-4b-bf16-pi": {
+  "de": "Beide Versuche erzeugten eine Seite, die nichts zeigt.",
+  "en": "Both attempts produced a page that shows nothing."
+ },
+ "dory-2.0-4b-bf16-oc": {
+  "de": "Die Seite zeigt nur eine leere Fläche.",
+  "en": "The page shows only an empty canvas."
+ },
+ "loyal-6gb-tq1_0-pi": {
+  "de": "Extremtest mit weniger als 2 Bit pro Gewicht, zählt nicht in der Rangliste pro Modell. In beiden Versuchen beendete das Modell seine Arbeit, ohne eine Datei zu schreiben.",
+  "en": "Extreme test with less than 2 bits per weight, not counted in the per-model ranking. In both attempts the model stopped working without writing a file."
+ },
+ "loyal-6gb-tq1_0-oc": {
+  "de": "Extremtest mit weniger als 2 Bit pro Gewicht, zählt nicht in der Rangliste pro Modell. Nach 6,9 Stunden abgebrochen: Der Code brach bis zuletzt mit einem Syntaxfehler ab, die Seite zeigt nichts.",
+  "en": "Extreme test with less than 2 bits per weight, not counted in the per-model ranking. Stopped after 6.9 hours: the code still failed with a syntax error and the page shows nothing."
  }
 }

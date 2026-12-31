@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Giraffe waterhole</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    width: 100%;
+    height: 100%;
+  }
+  body {
+    position: fixed;
+    left: 0;
+    top: 0;
+  }
+  #c {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script src="three.min.js"></script>
+<script>
+(function() {
+  // ==================== renderer / camera ====================
+  const canvas = document.getElementById('c');
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  canvas.parentNode = document.body;
+  renderer.domElement = canvas;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x87ceeb);
+  scene.fog = new THREE.Fog(0x87ceeb, 0, 60);
+
+  const camera = new THREE.PerspectiveCamera(0.6, window.innerWidth / window.innerHeight, 0.1, 300);
+  camera.position.set(0, 4, 10);
+  camera.lookAt(0, 0.5, 0);
+  camera.rotation.order = 'YXZ';
+
+  // mouse orbit (manual, no UI / text)
+  let isOrbiting = false, mx = 0, my = 0;
+  let rotX = 0, rotY = 0;
+  const onMouseDown = function(e) { isOrbiting = true; mx = e.clientX; my = e.clientY; };
+  const onMouseMove = function(e) {
+    if (isOrbiting) {
+      rotX += (e.clientX - mx) * 0.002;
+      rotY += (e.clientY - my) * 0.002;
+      mx = e.clientX; my = e.clientY;
+    }
+  };
+  const onMouseUp = function() { isOrbiting = false; };
+  const onScroll = function(e) { camera.position.z += -e.deltaY * 0.002; };
+  document.addEventListener('mousedown', onMouseDown);
+  document.addEventListener('mousemove', onMouseMove);
+  document.addEventListener('mouseup', onMouseUp);
+  document.addEventListener('wheel', onScroll, { passive: true });
+
+  function onResize() {
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+  }
+  onResize();
+  window.addEventListener('resize', onResize);
+
+  // ==================== lights ====================
+  scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+  const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+  dirLight.position.set(0, 6, -10);
+  dirLight.lookAt(0, 0, 0, 0, -1, 0);
+  scene.add(dirLight);
+  const fillLight = new THREE.DirectionalLight(0x87ceeb, 0.4);
+  fillLight.position.set(4, 0, 4);
+  fillLight.lookAt(0, 0, 0, -1, 0, 0);
+  scene.add(fillLight);
+
+  // ==================== ground heightfield ====================
+  function bump(x, z) {
+    let s = 0;
+    s += Math.sin(x * 1.1 + z * 0.9) * 0.12;
+    s += Math.sin(x * 2.2 - z * 1.3) * 0.08;
+    s += Math.sin(x * 1.7 + z * 2.1) * 0.1;
+    return Math.max(0, s * 0.25 + 0.02);
+  }
+  function groundHeight(x, z) {
+    return bump(x, z);
+  }
+  const N = 14;
+  const wg = 20, hg = 20;
+  const Vs = new Float32Array((N + 1) * (N + 1) * 3);
+  const Ind = new Float32Array(2 * N * N * 3);
+  let v = 0;
+  for (let j = 0; j <= N; j++) {
+    for (let i = 0; i <= N; i++) {
+      const x = i * wg / N - wg / 2, z = j * hg / N - hg / 2;
+      const y = bump(x, z);
+      Vs[v++] = x; Vs[v++] = y; Vs[v++] = z;
+    }
+  }
+  v = 0;
+  for (let j = 0; j < N; j++) {
+    for (let i = 0; i < N; i++) {
+      const i0 = j * (N + 1) + i;
+      const i1 = j * (N + 1) + i + 1;
+      const j1 = (j + 1) * (N + 1) + i;
+      const j11 = (j + 1) * (N + 1) + i + 1;
+      Ind[v++] = i0; Ind[v++] = i1; Ind[v++] = j1;
+      Ind[v++] = i0; Ind[v++] = j11; Ind[v++] = j1;
+    }
+  }
+  const groundGeo = new THREE.BufferGeometry();
+  groundGeo.setAttribute('position', new THREE.BufferAttribute(Vs, 3));
+  groundGeo.setIndex(new THREE.BufferAttribute(Ind, 1));
+  const ground = new THREE.Mesh(groundGeo, new THREE.MeshBasicMaterial({ color: 0x3e2723 }));
+  scene.add(ground);
+
+  // ==================== procedural textures ====================
+  function makeCanvasTexture(name) {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    const W = 256, H = 256;
+    if (name === 'mom') {
+      ctx.fillStyle = '#5c4033';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#2a1a12';
+      ctx.fillRect(0, 0, W, 60);
+      for (let s = 0; s < 40; s++) {
+        const r = 8 + Math.random() * 25;
+        const ox = Math.random() * (W - 2 * r);
+        const oy = Math.random() * (H - 2 * r);
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(ox, oy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      ctx.fillStyle = '#d4c47f';
+      ctx.fillRect(0, 0, W, H);
+      for (let s = 0; s < 30; s++) {
+        const r = 6 + Math.random() * 18;
+        const ox = Math.random() * (W - 2 * r);
+        const oy = Math.random() * (H - 2 * r);
+        ctx.fillStyle = '#2a1a12';
+        ctx.beginPath();
+        ctx.arc(ox, oy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, 80, 160);
+    }
+    const tex = new THREE.DataTexture(c.data, false, THREE.RGBA);
+    tex.encoding = THREE.sRGBEncoding;
+    tex.wrapS = tex.wrapT = true;
+    tex.minFilter = THREE.NearestFilter;
+    tex.magFilter = THREE.NearestFilter;
+    return tex;
+  }
+  const texMom = makeCanvasTexture('mom');
+  const texCalf = makeCanvasTexture('calf');
+
+  // ==================== helpers ====================
+  function makeJoint(len, wid) {
+    const geo = new THREE.CylinderGeometry(wid, wid, len, 8);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xaaaaaa, transparent: true, opacity: 0.6 });
+    return new THREE.Mesh(geo, mat);
+  }
+
+  function latom(lx, ly, lz, bodyPos, r, f) {
+    return new THREE.Vector3(bodyPos.x + lx * r.x + lz * f.x, bodyPos.y + ly, bodyPos.z + lx * r.z + lz * f.z);
+  }
+
+  function rotMat(pos, dir) {
+    const up = new THREE.Vector3(0, 1, 0);
+    const right = up.crossVectors(dir).normalize();
+    const q = new THREE.Quaternion().setFromUnitVectors(dir, right, up);
+    const m = new THREE.Matrix4().makeTranslation(pos);
+    const rq = new THREE.Matrix4().makeRotationFromQuaternion(q);
+    const w = new THREE.Matrix4();
+    m.multiply(rq, w);
+    return w;
+  }
+
+  function chainTo(start, end, lengths) {
+    const dir = new THREE.Vector3().subVectors(end, start);
+    if (dir.length() < 1e-4) {
+      const mats = [];
+      for (let k = 0; k <= lengths.length; k++) mats.push(new THREE.Matrix4().makeTranslation(start));
+      return mats;
+    }
+    dir.normalize();
+    const total = lengths.reduce(function(a, b) { return a + b; }, 0);
+    const scale = dir.length() / total;
+    const pts = [start];
+    let p = start;
+    for (let k = 0; k < lengths.length; k++) {
+      const ls = lengths[k] * scale;
+      p = p.add(dir.clone().multiplyScalar(ls));
+      pts.push(p);
+    }
+    const mats = [];
+    for (let k = 0; k < pts.length; k++) {
+      mats.push(rotMat(pts[k], dir));
+    }
+    return mats;
+  }
+
+  function placeChain(bones, desiredWorlds, parentMat) {
+    let cur = parentMat;
+    for (let i = 0; i < bones.length; i++) {
+      const inv = new THREE.Matrix4();
+      cur.invert(inv);
+      const local = new THREE.Matrix4();
+      inv.multiply(desiredWorlds[i], local);
+      bones[i].localMatrix = local;
+      const nxt = new THREE.Matrix4();
+      cur.multiply(local, nxt);
+      cur = nxt;
+    }
+  }
+
+  function arcFoot(home, tgt, s) {
+    let xt = home.x, zt = home.z, y = home.y;
+    const lift = 1.3;
+    if (s < 0.25) {
+      y = home.y + (lift - home.y) * (s / 0.25);
+    } else if (s < 0.5) {
+      xt = home.x + (tgt.x - home.x) * (s - 0.25) / 0.25;
+      y = lift; zt = home.z;
+    } else if (s < 0.75) {
+      zt = home.z + (tgt.z - home.z) * (s - 0.5) / 0.25;
+      xt = tgt.x; y = lift;
+    } else {
+      xt = tgt.x; zt = tgt.z;
+      y = tgt.y + (lift - tgt.y) * (1 - s) / 0.25;
+    }
+    return new THREE.Vector3(xt, y, zt);
+  }
+
+  // ==================== animal constructors ====================
+  function makeLegChain(body, hipLocal, homeFootLocal, kind) {
+    const hip = new THREE.Object3D();
+    const thigh = new THREE.Object3D();
+    const shin = new THREE.Object3D();
+    const foot = new THREE.Object3D();
+    body.add(hip);
+    hip.add(thigh);
+    thigh.add(shin);
+    shin.add(foot);
+    hip.add(makeJoint(0.06, 0.03));
+    thigh.add(makeJoint(0.06, 0.03));
+    shin.add(makeJoint(0.06, 0.03));
+    foot.add(makeJoint(0.06, 0.03));
+    const hoof = new THREE.Mesh(new THREE.SphereGeometry(0.15), new THREE.MeshBasicMaterial({ color: 0x4d423d }));
+    foot.add(hoof);
+    return { chain: [hip, thigh, shin, foot], hip: hip, thigh: thigh, shin: shin, foot: foot,
+      hipLocal: new THREE.Vector3(hipLocal[0], hipLocal[1], hipLocal[2]),
+      homeFoot: new THREE.Vector3(homeFootLocal[0], homeFootLocal[1], homeFootLocal[2]) };
+  }
+
+  function createAnimal(kind, bodyOff) {
+    const body = new THREE.Object3D();
+    const bw = kind === 'calf' ? 0.7 : 1.0;
+    const bh = kind === 'calf' ? 0.5 : 0.8;
+    const bodyGeo = new THREE.BoxGeometry(bw, bh, 0.3);
+    const bodyMat = new THREE.MeshStandardMaterial({ color: '#888888', map: kind === 'calf' ? texCalf : texMom, side: THREE.DoubleSide, roughness: 0.9 });
+    body.add(new THREE.Mesh(bodyGeo, bodyMat));
+
+    // neck chain
+    let prev = body;
+    const nLen = kind === 'calf' ? 3 : 6;
+    const neck = [];
+    for (let i = 0; i < nLen; i++) {
+      const nb = new THREE.Object3D();
+      prev.add(nb);
+      nb.add(makeJoint(kind === 'calf' ? 0.04 : 0.05, kind === 'calf' ? 0.02 : 0.025));
+      neck.push(nb);
+      prev = nb;
+    }
+    const head = new THREE.Object3D();
+    prev.add(head);
+    const headGeo = new THREE.BoxGeometry(0.25, 0.08, 0.25);
+    const headMat = new THREE.MeshBasicMaterial({ color: 0x8e44ad, side: THREE.DoubleSide });
+    head.add(new THREE.Mesh(headGeo, headMat));
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.01, 0.05),
+      new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0, side: THREE.DoubleSide }));
+    mouth.position.set(0, -0.9, 0);
+    head.add(mouth);
+    // legs
+    const legs = [];
+    const totalLen = kind === 'calf' ? [0.3, 0.3, 0.1] : [0.7, 0.6, 0.2];
+    const stride = kind === 'calf' ? 0.6 : 1.0;
+    const legHips = kind === 'calf' ?
+      [[-0.35, -0.8, -0.2], [0.35, -0.8, -0.2], [-0.25, -0.8, 0.0], [0.25, -0.8, 0.0]] :
+      [[-0.5, -1.3, -0.3], [0.5, -1.3, -0.3], [-0.4, -1.3, 0.2], [0.4, -1.3, 0.2]];
+    const homeFeet = kind === 'calf' ?
+      [[-0.35, -0.8, 0.5], [0.35, -0.8, 0.5], [-0.25, -0.8, -0.7], [0.25, -0.8, -0.7]] :
+      [[-0.5, -1.3, 1.2], [0.5, -1.3, 1.2], [-0.4, -1.3, -1.3], [0.4, -1.3, -1.3]];
+    for (let i = 0; i < 4; i++) {
+      legs.push(makeLegChain(body, legHips[i], homeFeet[i], kind));
+    }
+    const neckLens = [];
+    for (let i = 0; i < nLen; i++) neckLens.push(kind === 'calf' ? 0.3 : 0.366);
+    return { body: body, head: head, mouth: mouth, mouthMat: mouth.material,
+      neck: neck, headMesh: head.children[0], neckLen: neckLens,
+      legs: legs, legLen: totalLen, stride: stride, bodyOff: bodyOff };
+  }
+
+  const mom = createAnimal('mom', 1.3);
+  const calf = createAnimal('calf', 0.8);
+
+  // ==================== water ====================
+  const water = new THREE.Mesh(new THREE.BoxGeometry(2, 0.8, 2), new THREE.MeshBasicMaterial({ color: 0x2a9d8f }));
+  water.position.set(0, 0.4, 0);
+  scene.add(water);
+
+  // ==================== drop / ripple state ====================
+  let drops = [];
+  let ripples = [];
+  let lastDrip = 0;
+
+  function addDrop(mouthW) {
+    if (drops.length < 3) {
+      const d = { start: mouthW.clone(), end: new THREE.Vector3(mouthW.x, mouthW.y - 0.1, mouthW.z), t0: performance.now() };
+      d.sphere = new THREE.Mesh(new THREE.SphereGeometry(0.05), new THREE.MeshBasicMaterial({ color: 0x333333 }));
+      scene.add(d.sphere);
+      drops.push(d);
+    }
+  }
+
+  function addRipple(center) {
+    ripples.push({ t0: performance.now(), rings: [] });
+    for (let i = 0; i < 6; i++) {
+      const c = new THREE.Mesh(new THREE.CircleGeometry(0.1, 8), new THREE.MeshBasicMaterial({ color: 0x2a9d8f, transparent: true, opacity: 0.6 }));
+      c.rotation.x = Math.PI / 2;
+      c.position.copy(center);
+      scene.add(c);
+      ripples[ripples.length - 1].rings.push(c);
+    }
+  }
+
+  // ==================== main loop ====================
+  let total = 0;
+
+  function loop(time) {
+    total = time;
+    const t = time % 20;
+
+    const up = new THREE.Vector3(0, 1, 0);
+
+    // --- mother path ---
+    let mx, mz, md;
+    if (t < 5) {
+      const u = t / 5;
+      mx = u * 0.5;
+      mz = -9 + u * 9;
+      md = new THREE.Vector3(1, 0, 0);
+    } else if (t < 9) {
+      mx = 0.5;
+      mz = 0;
+      md = new THREE.Vector3(-1, 0, 0);
+    } else if (t < 19.5) {
+      const u = (t - 9) / 10.5;
+      mx = 0.5 - u * 0.5;
+      mz = -9 + u * 9;
+      md = new THREE.Vector3(-0.5, 0, -9).normalize();
+    } else {
+      mx = 0;
+      mz = -9;
+      md = new THREE.Vector3(0, 0, 1);
+    }
+    const rM = up.crossVectors(md).normalize();
+    const hM = groundHeight(mx, mz);
+    mom.body.position.set(mx, hM + 1.3, mz);
+    const qM = new THREE.Quaternion().setFromUnitVectors(md, rM, up);
+    mom.body.quaternion = qM;
+
+    // --- calf path ---
+    let cx, cz, cd;
+    if (t < 4.5) {
+      const u = t / 4.5;
+      cx = -u * 0.5;
+      cz = -9 + u * 9;
+      cd = new THREE.Vector3(1, 0, 0);
+    } else if (t < 9) {
+      cx = -0.5;
+      cz = 0;
+      cd = new THREE.Vector3(1, 0, 0);
+    } else if (t < 19.5) {
+      const u = (t - 9) / 10.5;
+      cx = -0.5 + u * 0.5;
+      cz = -9 + u * 9;
+      cd = new THREE.Vector3(0.5, 0, -9).normalize();
+    } else {
+      cx = 0;
+      cz = -9;
+      cd = new THREE.Vector3(1, 0, 0);
+    }
+    const rC = up.crossVectors(cd).normalize();
+    const hC = groundHeight(cx, cz);
+    calf.body.position.set(cx, hC + 0.8, cz);
+    const qC = new THREE.Quaternion().setFromUnitVectors(cd, rC, up);
+    // --- calf stumbles at least once, then recovers ---
+    let calfTilt = 0;
+    if (t >= 10.5 && t < 11.0) {
+      calfTilt = (t - 10.5) / 0.5 * (-Math.PI * 60 / 180);
+    } else if (t >= 11.0 && t < 11.3) {
+      calfTilt = (1 - (t - 11.0) / 0.3) * (-Math.PI * 60 / 180);
+    } else if (t >= 11.3) {
+      calfTilt = 0;
+    }
+    if (calfTilt !== 0) {
+      const tq = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), calfTilt);
+      qC = qC.clone().multiply(tq);
+    }
+    calf.body.quaternion = qC;
+
+    // --- mother neck / head ---
+    let headUp = (t >= 5.5 && t < 8.0);
+    let headW, lookW;
+    if (headUp) {
+      headW = latom(0, 0.3, 0, new THREE.Vector3(mom.body.position.x, mom.body.position.y, mom.body.position.z), rM, md);
+      lookW = new THREE.Vector3(0, -1, 0);
+    } else {
+      headW = latom(0, 0.4, 1.2, new THREE.Vector3(mom.body.position.x, mom.body.position.y, mom.body.position.z), rM, md);
+      lookW = new THREE.Vector3().copy(md).negate();
+    }
+    const bodyW = mom.body.getWorldMatrix();
+    const neckArr = [...mom.neck, mom.head];
+    const desired = chainTo(new THREE.Vector3(mom.body.position.x, mom.body.position.y, mom.body.position.z), headW, mom.neckLen);
+    {
+      const dir = new THREE.Vector3().copy(lookW).negate();
+      const right = up.crossVectors(dir).normalize();
+      const q = new THREE.Quaternion().setFromUnitVectors(dir, right, up);
+      const qrot = new THREE.Matrix4().makeRotationFromQuaternion(q);
+      const w = new THREE.Matrix4();
+      new THREE.Matrix4().makeTranslation(headW).multiply(qrot, w);
+      desired[desired.length - 1] = w;
+    }
+    placeChain(neckArr, desired, bodyW);
+    const mouthW = headW.clone().sub(new THREE.Vector3(0, 0.9, 0));
+    mom.mouthMat.opacity = headUp ? 1 : 0;
+    if (headUp) {
+      if (lastDrip < performance.now() - 0.1 && drops.length < 3) {
+        addDrop(mouthW);
+        lastDrip = performance.now();
+      }
+      if (ripples.length === 0) {
+        addRipple(mouthW);
+      }
+    } else {
+      lastDrip = performance.now();
+      if (ripples.length > 0) { /* will be cleaned in the loop */ }
+    }
+
+    // --- calf neck / head ---
+    let calfHeadW;
+    const calfPos = new THREE.Vector3(calf.body.position.x, calf.body.position.y, calf.body.position.z);
+    calfHeadW = latom(0, 0.3, 0.5, calfPos, rC, cd);
+    const calfBW = calf.body.getWorldMatrix();
+    const calfArr = [...calf.neck, calf.head];
+    const calfDes = chainTo(calfPos, calfHeadW, calf.neckLen);
+    {
+      const dir = new THREE.Vector3().copy(cd).negate();
+      const right = up.crossVectors(dir).normalize();
+      const q = new THREE.Quaternion().setFromUnitVectors(dir, right, up);
+      const qrot = new THREE.Matrix4().makeRotationFromQuaternion(q);
+      const w = new THREE.Matrix4();
+      new THREE.Matrix4().makeTranslation(calfHeadW).multiply(qrot, w);
+      calfDes[calfDes.length - 1] = w;
+    }
+    placeChain(calfArr, calfDes, calfBW);
+
+    // --- mother legs ---
+    const g = t % 1.2;
+    const momPos = new THREE.Vector3(mom.body.position.x, mom.body.position.y, mom.body.position.z);
+    const ground0 = groundHeight(momPos.x, momPos.z);
+    for (let i = 0; i < 4; i++) {
+      const leg = mom.legs[i];
+      const hipW = latom(leg.hipLocal.x, leg.hipLocal.y, leg.hipLocal.z, momPos, rM, md);
+      let homeFw = latom(leg.homeFoot.x, leg.homeFoot.y, leg.homeFoot.z, momPos, rM, md);
+      homeFw.y = groundHeight(homeFw.x, homeFw.z);
+      let tgtFw = latom(leg.homeFoot.x + mom.stride, leg.homeFoot.y, leg.homeFoot.z + mom.stride, momPos, rM, md);
+      tgtFw.y = groundHeight(tgtFw.x, tgtFw.z);
+      let fW, s;
+      if (g >= i * 0.3 && g < i * 0.3 + 0.3) {
+        s = (g - i * 0.3) / 0.3;
+        fW = arcFoot(homeFw, tgtFw, s);
+      } else {
+        fW = homeFw;
+      }
+      const desired = chainTo(hipW, fW, mom.legLen);
+      placeChain(leg.chain, desired, mom.body.getWorldMatrix());
+    }
+
+    // --- calf legs ---
+    const calfG = (t + 0.2) % 1.2; // slightly behind the mother
+    const calfPos2 = new THREE.Vector3(calf.body.position.x, calf.body.position.y, calf.body.position.z);
+    for (let i = 0; i < 4; i++) {
+      const leg = calf.legs[i];
+      const hipW = latom(leg.hipLocal.x, leg.hipLocal.y, leg.hipLocal.z, calfPos2, rC, cd);
+      let homeFw = latom(leg.homeFoot.x, leg.homeFoot.y, leg.homeFoot.z, calfPos2, rC, cd);
+      homeFw.y = groundHeight(homeFw.x, homeFw.z);
+      let tgtFw = latom(leg.homeFoot.x + calf.stride, leg.homeFoot.y, leg.homeFoot.z + calf.stride, calfPos2, rC, cd);
+      tgtFw.y = groundHeight(tgtFw.x, tgtFw.z);
+      let fW, s;
+      if (calfG >= i * 0.3 && calfG < i * 0.3 + 0.3) {
+        s = (calfG - i * 0.3) / 0.3;
+        fW = arcFoot(homeFw, tgtFw, s);
+      } else {
+        fW = homeFw;
+      }
+      const desired = chainTo(hipW, fW, calf.legLen);
+      placeChain(leg.chain, desired, calf.body.getWorldMatrix());
+    }
+
+    // --- drops ---
+    let now = performance.now();
+    for (let i = drops.length - 1; i >= 0; i--) {
+      const d = drops[i];
+      const dtp = now - d.t0;
+      if (dtp >= 0.12) {
+        drops.splice(i, 1);
+        continue;
+      }
+      const t2 = dtp / 0.12;
+      const p = new THREE.Vector3().lerpVectors(d.start, d.end, t2);
+      drops[i].pos = p;
+    }
+    // note: the drop object also needs the actual sphere; we attach below per frame
+
+    // --- ripples ---
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const r = ripples[i];
+      const t2 = now - r.t0;
+      if (t2 > 0.5) {
+        ripples.splice(i, 1);
+        continue;
+      }
+      const s = 1 + Math.min(1, t2 / 0.2) * 0.9;
+      const o = Math.max(0, 1 - t2 / 0.5);
+      for (let j = 0; j < r.rings.length; j++) {
+        r.rings[j].scale.x = s;
+        r.rings[j].scale.y = s;
+        r.rings[j].material.opacity = o;
+      }
+    }
+
+    // --- drop spheres ---
+    for (let i = 0; i < drops.length; i++) {
+      const d = drops[i];
+      d.sphere.position.copy(d.pos);
+    }
+
+    // --- camera orbit state ---
+    camera.rotation.x = rotX;
+    camera.rotation.y = rotY;
+
+    renderer.render(scene, camera);
+    requestAnimationFrame(loop);
+  }
+
+  requestAnimationFrame(loop);
+})();
